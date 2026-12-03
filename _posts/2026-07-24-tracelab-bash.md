@@ -34,3 +34,19 @@ When we aggregate execution time by tool, `python` stands out for both systems. 
 ## TraceLab V2
 
 The first version of TraceLab did not include detailed Bash command executions. TraceLab V2 expands the dataset and adds this executable information to support the broader research community. Check out our [new release](https://github.com/uw-syfi/TraceLab/releases/tag/v0.0.2) and [live demo](https://tracelab.cs.washington.edu/).
+
+---
+
+## Citation
+
+If you find this work useful, please cite it.
+
+```bibtex
+@misc{zhu2026tracelabbash,
+  title        = {Breaking Down Bash Commands in TraceLab},
+  author       = {Kan Zhu and Mathew Jacob and Chenxi Ma and Yi Pan and Stephanie Wang and Arvind Krishnamurthy and Baris Kasikci},
+  year         = {2026},
+  month        = jul,
+  howpublished = {\url{https://syfi.cs.washington.edu/blog/2026-07-24-tracelab-bash/}}
+}
+```

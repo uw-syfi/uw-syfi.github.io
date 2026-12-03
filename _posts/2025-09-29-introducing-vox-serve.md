@@ -140,3 +140,21 @@ pip install vox-serve
 ```
 
 Also, please check out the [code](https://github.com/vox-serve/vox-serve) and feel free to post any requests or bug reports at our [GitHub Issues](https://github.com/vox-serve/vox-serve/issues).
+
+---
+
+## Citation
+
+If you find this work useful, please cite our paper.
+
+```bibtex
+@misc{kamahori2026voxserve,
+  title         = {VoxServe: Streaming-Centric Serving System for Speech Language Models},
+  author        = {Keisuke Kamahori and Rohan Kadekodi and Garv Ghai and Wei-Tzu Lee and Atindra Jha and Stephanie Wang and Arvind Krishnamurthy and Baris Kasikci},
+  year          = {2026},
+  eprint        = {2602.00269},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  url           = {https://arxiv.org/abs/2602.00269}
+}
+```

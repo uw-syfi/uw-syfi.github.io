@@ -115,3 +115,19 @@ The full records of both experiments, including code, per-round evidence, framew
 ## Acknowledgements
 
 We thank AWS for providing the compute credits that made these experiments possible.
+
+---
+
+## Citation
+
+If you find this work useful, please cite it.
+
+```bibtex
+@misc{kamahori2026vibesystrainium,
+  title        = {VibeSys on Trainium: Agents Build and Tune Qwen3.8 Serving Engines on AWS Trainium2},
+  author       = {Keisuke Kamahori and Shihang Li and Simon Peter and Baris Kasikci},
+  year         = {2026},
+  month        = nov,
+  howpublished = {\url{https://syfi.cs.washington.edu/blog/2026-11-04-vibesys-trainium/}}
+}
+```
