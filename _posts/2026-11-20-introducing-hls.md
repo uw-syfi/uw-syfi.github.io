@@ -160,3 +160,19 @@ The released evaluation framework and trajectories make it possible to test how 
 ---
 
 *This post is also published at [hlsbench.com](https://hlsbench.com/blog/introducing-hls).*
+
+---
+
+## Citation
+
+If you find this work useful, please cite it.
+
+```bibtex
+@misc{gao2026hls,
+  title        = {Introducing Humanity's Last System},
+  author       = {Steven Gao and Rulin Shao and Keisuke Kamahori and Yuetai Li and Yufei Gao and Atindra Jha and Junjie Oscar Yin and Shihang Li and Kan Zhu and Radha Poovendran and Jure Leskovec and Hannaneh Hajishirzi and Pang Wei Koh and Luke Zettlemoyer and Stephanie Wang and Baris Kasikci},
+  year         = {2026},
+  month        = nov,
+  howpublished = {\url{https://hlsbench.com/blog/introducing-hls}}
+}
+```

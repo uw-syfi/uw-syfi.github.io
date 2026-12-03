@@ -159,3 +159,21 @@ Across all six case studies, VibeServe matched mainstream baselines where they w
 If you want to try VibeServe or contribute skills for new architectures, accelerators, or workloads, the code is at [https://github.com/uw-syfi/vibe-serve](https://github.com/uw-syfi/vibe-serve) and the paper has the full design and per-iteration logs.
 
 We are grateful to our collaborators at the University of Washington for the discussions and feedback that shaped this work, and to [Modal](https://modal.com/) for providing the compute credits.
+
+---
+
+## Citation
+
+If you find this work useful, please cite our paper.
+
+```bibtex
+@misc{kamahori2026vibeserve,
+  title         = {VibeServe: Can AI Agents Build Bespoke LLM Serving Systems?},
+  author        = {Keisuke Kamahori and Shihang Li and Simon Peter and Baris Kasikci},
+  year          = {2026},
+  eprint        = {2605.06068},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.AI},
+  url           = {https://arxiv.org/abs/2605.06068}
+}
+```

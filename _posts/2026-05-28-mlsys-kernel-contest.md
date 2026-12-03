@@ -55,3 +55,19 @@ For more on the stack-level work, the [VibeServe blog post](https://syfi.cs.wash
 *Team UW SyFI: Keisuke Kamahori, Steven Gao, Vic Shihang Li, Wei Shen, and Yile Gu.*
 
 *The agent-assisted submission and all five kernels are open-source: [github.com/kamahori/mlsys-contest-syfi-agent-assisted](https://github.com/kamahori/mlsys-contest-syfi-agent-assisted) and [github.com/kamahori/mlsys-contest-syfi-fully-agent](https://github.com/kamahori/mlsys-contest-syfi-fully-agent)*
+
+---
+
+## Citation
+
+If you find this work useful, please cite it.
+
+```bibtex
+@misc{kamahori2026kernelcontest,
+  title        = {SyFI Team Wins CUDA Kernel Agent Contest at MLSys 2026},
+  author       = {Keisuke Kamahori and Steven Gao and Vic Shihang Li and Wei Shen and Yile Gu},
+  year         = {2026},
+  month        = may,
+  howpublished = {\url{https://syfi.cs.washington.edu/blog/2026-05-28-mlsys-kernel-contest/}}
+}
+```

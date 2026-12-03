@@ -59,6 +59,25 @@ Prior studies have established the theoretical link between language modeling an
 This blog post was written by [Baris Kasikci](https://homes.cs.washington.edu/~baris/), [Yi Pan](https://conless.dev/), and Yibo Wu. LLMc also benefited from discussions with Zihao Ye, Haoran Peng, Hongtao Zhang and Dedong Xie.
 
 
+---
+
+## Citation
+
+If you find this work useful, please cite it.
+
+```bibtex
+@misc{syfi2025llmc,
+  title        = {Meet LLMc: Beating All Compression with LLMs},
+  author       = {{UW SyFI Lab}},
+  year         = {2025},
+  month        = oct,
+  howpublished = {\url{https://syfi.cs.washington.edu/blog/2025-10-03-llmc-compression/}},
+  note         = {Code: \url{https://github.com/uw-syfi/LLMc}}
+}
+```
+
+---
+
 ## References
 
 [1] [Shannon's source coding theorem](https://en.wikipedia.org/wiki/Shannon%27s_source_coding_theorem)
