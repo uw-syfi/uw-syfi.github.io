@@ -18,7 +18,8 @@ layout: default
     <h2 class="fw-bold border-bottom pb-3 mb-4">News</h2>
     {% for item in site.data.news.news limit:5 %}
       <div class="news-item mb-3">
-        <span class="badge bg-secondary">{{ item.date }}</span>
+        {% if item.category %}<span class="badge news-category news-category-{{ item.category | downcase }}">{{ item.category }}</span>{% endif %}
+        <span class="news-date">[{{ item.date }}]</span>
         {% if item.content %}
           {{ item.content | markdownify | remove: '<p>' | remove: '</p>' }}
         {% elsif item.link contains '://' %}
