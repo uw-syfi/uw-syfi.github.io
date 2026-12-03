@@ -4,7 +4,7 @@ title: "The Missing Term in Speed of Light: Power Capping on Modern GPUs"
 date: 2026-12-02
 author: "Garv Ghai, Keisuke Kamahori, Dedong Xie, Shihang Li, Baris Kasikci"
 excerpt: "GPU kernels are tuned hard, yet real workloads rarely reach data-sheet FLOP/s. On the B200, the power cap is a key reason: heavy tensor-core work hits the 1000 W limit, which drops the clock frequency and slows down the kernel and the kernels that run after it. We characterize this cost and show how scheduling work with power in mind can win some of it back."
-tags: [research, gpu, power]
+tags: [research, energy]
 ---
 
 **TL;DR:** GPU kernels are tuned hard, yet real workloads rarely reach data-sheet FLOP/s. On the B200, we find the power cap is a key reason: heavy tensor-core work hits the 1000 W limit of the GPU, which drops the clock frequency and slows down the kernel (and the kernels that run after it). We characterize how this cost changes along several axes: how long the heavy work runs, how many SMs run it, and which level of the memory hierarchy (HBM or L2) the data is read from. Our takeaway is that on modern GPUs like the B200, power capping can limit performance, but we can mitigate it by scheduling work with power in mind.
