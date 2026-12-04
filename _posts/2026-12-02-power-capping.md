@@ -111,6 +111,19 @@ These observations suggest we should treat power as a shared resource, since pow
 2. **Throughput doesn’t scale 1:1 with SMs under the cap:** In our experiments, 112 SMs can give nearly 85% of the total throughput under the cap, despite using only ~76% of SMs. Each extra SM above about 96 lowers the clock of all the others. So SM count is also a power knob. The SMs that add little MMA throughput may be worth more running other work.
 3. **Data location determines a kernel’s power demand:** Reading from HBM draws a lot of power, but HBM has its own clock, so HBM-bound work barely slows with the SM clock, unlike L2-bound work. So HBM-bound work fits well in the window after a heavy phase, and L2-bound work fits well beside MMA.
 
+### Toward codesign
+
+Today the software and the limiter cannot work together. Prior work points to two gaps:
+
+- Software clock control is too slow. [Velička et al.](https://arxiv.org/html/2502.20075v1) changed the SM clock through NVML which takes 5-23ms on average to land. That's about as long as the phases we measured.
+- The controls are coarse and fixed. NVIDIA's power profiles apply to the whole GPU and are set once, when the job starts; they can't be changed while it runs ([arXiv 2510.03872](https://arxiv.org/pdf/2510.03872)).
+
+If software could pass hints to the GPU's power controller, it could open up new optimizations. CPUs already work this way, as shown in the examples below:
+
+- Software could provide hints to lower the SM clock early on while running HBM bound work so that we never hit the power cap and the MMA bound work running next does not suffer from a lowered clock in the recovery period. Linux already passes hints like this to the CPU: with [utilization clamping](https://docs.kernel.org/scheduler/sched-util-clamp.html), each task can set a floor or a ceiling on the performance it needs, and the CPU frequency follows.
+- The B200's SMs are split into several clock domains, but under a sustained cap the hardware lowers them all by the same amount. If software could mark some groups as high priority, the cap could take its cut from SMs running work that barely depends on the clock. CPUs already do this: with [Intel's Speed Select Technology](https://docs.kernel.org/admin-guide/pm/intel-speed-select.html), software assigns cores to priority classes, and the low-priority cores lose frequency first under a power limit.
+- The power budget could also be split between memory and compute. NVIDIA already moves power from the L2 cache to the SMs with [vboost](https://developer.nvidia.com/blog/nvidia-sets-new-generative-ai-performance-and-scale-records-in-mlperf-training-v4-0/), but it is one setting for the whole GPU, fixed for the job. If software could set this split per phase, GEMM-heavy phases could give more power to the SMs, and memory-bound phases more to L2 and HBM. Linux allows setting the frequency of the uncore separately from the cores ([kernel docs](https://docs.kernel.org/admin-guide/pm/intel_uncore_frequency_scaling.html)).
+
 ## Case study: Colocating MMA with L2-bound work
 
 These lessons suggest a tradeoff: give MMA fewer SMs so it can run at a higher clock, and use the SMs it gives up for L2-bound work at the same time. As a case study, let’s consider a job made of a fixed amount of MMA work and a fixed amount of L2 GEMV work. We can run this in two ways:
