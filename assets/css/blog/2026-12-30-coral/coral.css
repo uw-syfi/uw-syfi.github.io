@@ -1311,7 +1311,8 @@ html, body {
     border-radius: 999px;
     background: color-mix(in srgb, var(--c-success) 18%, transparent);
     color: var(--c-success);
-    white-space: nowrap;
+    max-width: 100%;
+    line-height: 1.25;
   }
   .post-content .coral-post .sd-coral-e2e b {
     font-size: 12px;
@@ -1412,6 +1413,6 @@ html, body {
     opacity: 0.78;
   }
   @media (max-width: 640px) {
-    .post-content .coral-post .stack-diag { min-width: 560px; }
+    .post-content .coral-post .stack-diag { min-width: 600px; }
   }
 
