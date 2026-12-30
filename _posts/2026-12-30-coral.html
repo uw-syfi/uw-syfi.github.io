@@ -137,6 +137,73 @@ tags: [research, inference, reliability]
       traffic. Its small, model- and hardware-agnostic core exposes open plugins for
       models, operators, rewrites, kernels, backends, and schedulers. Coral ships today with AMD and NVIDIA GPU backends.
     </p>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Where Verification Applies in the LLM Serving Stack</span>
+      </div>
+      <div class="scroll-hint">Swipe horizontally to view full diagram &rarr;</div>
+      <div class="stack-diag-wrap">
+        <div class="stack-diag" role="img" aria-label="Comparison of verification coverage across the five-layer LLM serving stack: Coral verifies all four host layers end to end behind a kernel contract boundary, while prior host-side verifiers target individual layers or properties and GPU kernel verifiers check individual kernels.">
+          <div class="sd-hdr sd-hdr-stack" style="grid-column:1;grid-row:1;">Serving stack</div>
+          <div class="sd-hdr sd-hdr-coral" style="grid-column:2;grid-row:1;">Coral</div>
+          <div class="sd-hdr" style="grid-column:3;grid-row:1;">Host-side work</div>
+          <div class="sd-hdr" style="grid-column:4;grid-row:1;">Kernel verifiers</div>
+
+          <div class="sd-layer" style="grid-column:1;grid-row:2;">
+            <b>Request serving &amp; scheduling</b>
+            <span>Batching, sampling, async step</span>
+          </div>
+          <div class="sd-layer" style="grid-column:1;grid-row:3;">
+            <b>Runtime memory &amp; KV cache</b>
+            <span>Paged KV, prefix reuse, isolation</span>
+          </div>
+          <div class="sd-layer" style="grid-column:1;grid-row:4;">
+            <b>Graph &amp; parallelism rewrites</b>
+            <span>TP/EP sharding, fusion, collectives</span>
+          </div>
+          <div class="sd-layer" style="grid-column:1;grid-row:5;">
+            <b>Lowering &amp; GPU dispatch</b>
+            <span>Kernel args, lifetimes, streams</span>
+          </div>
+          <div class="sd-layer sd-layer-gpu" style="grid-column:1;grid-row:6;">
+            <b>GPU kernels</b>
+            <span>CUDA / HIP / Triton binaries</span>
+          </div>
+
+          <div class="sd-coral-e2e">
+            <span class="sd-badge-ok">&#10003; End-to-end verified</span>
+            <b>Executable host stack</b>
+            <span>Reference graph &rarr; live tokens</span>
+          </div>
+          <div class="sd-coral-contract">
+            <b>Kernel contracts</b>
+            <span>Pluggable verifiers</span>
+          </div>
+
+          <div class="sd-partial" style="grid-column:3;grid-row:2;">
+            <b>Vosti</b>
+            <span>Batch determinism</span>
+          </div>
+          <div class="sd-partial" style="grid-column:3;grid-row:3;">
+            <b>vStack / veriserve</b>
+            <span>KV protocols</span>
+          </div>
+          <div class="sd-gap" style="grid-column:3;grid-row:4/7;">Unverified</div>
+
+          <div class="sd-gap" style="grid-column:4;grid-row:2/6;">Host unverified</div>
+          <div class="sd-kernel">
+            <b>Volta, SentryWard, TensorLean, VeriTile</b>
+            <span>Individual kernels</span>
+          </div>
+        </div>
+      </div>
+      <p class="panel-note">
+        Prior work verifies isolated pieces of the stack: individual GPU kernels or specific host properties. Coral verifies
+        the entire executable host control plane end to end against the reference model, leaving a narrow kernel contract
+        boundary where external kernel verifiers plug in.
+      </p>
+    </div>
   </section>
 
   <!-- SECTION 1: CORAL AT A GLANCE -->

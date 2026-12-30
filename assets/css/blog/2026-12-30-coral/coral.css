@@ -826,7 +826,7 @@ html, body {
     color: var(--c-muted);
   }
 
-  .post-content .coral-post .tbl-wrap, .post-content .coral-post .svg-wrap, .post-content .coral-post .async-plot, .post-content .coral-post pre { max-width: 100%; overscroll-behavior-x: contain; }
+  .post-content .coral-post .tbl-wrap, .post-content .coral-post .svg-wrap, .post-content .coral-post .stack-diag-wrap, .post-content .coral-post .async-plot, .post-content .coral-post pre { max-width: 100%; overscroll-behavior-x: contain; }
   .post-content .coral-post .panel, .post-content .coral-post .mlp, .post-content .coral-post .eval-card, .post-content .coral-post aside.case-study { max-width: 100%; overflow-x: clip; }
   .post-content .coral-post, .post-content .coral-post section, .post-content .coral-post .panel, .post-content .coral-post .fv-body { min-width: 0; overflow-wrap: anywhere; }
 
@@ -1231,5 +1231,187 @@ html, body {
     line-height: 1.48;
     color: var(--c-muted);
     margin-top: 4px;
+  }
+
+  /* End-to-End Serving Stack Coverage Diagram (Opening) */
+  .post-content .coral-post .stack-diag-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .post-content .coral-post .stack-diag {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1.05fr) minmax(0, 0.95fr) minmax(0, 0.95fr);
+    grid-template-rows: auto repeat(5, minmax(48px, auto));
+    gap: 6px 8px;
+    align-items: stretch;
+  }
+  .post-content .coral-post .sd-hdr {
+    font-family: var(--c-font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--c-muted);
+    text-align: center;
+    padding: 0 4px 4px;
+    border-bottom: 1px solid var(--c-border);
+    align-self: end;
+  }
+  .post-content .coral-post .sd-hdr.sd-hdr-stack { text-align: left; }
+  .post-content .coral-post .sd-hdr.sd-hdr-coral {
+    color: var(--c-success);
+    border-bottom-color: color-mix(in srgb, var(--c-success) 45%, transparent);
+  }
+  .post-content .coral-post .sd-layer {
+    background: var(--c-card);
+    border: 1px solid var(--c-border);
+    border-left: 3px solid var(--c-chart-1);
+    border-radius: 7px;
+    padding: 7px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+  }
+  .post-content .coral-post .sd-layer.sd-layer-gpu {
+    border-left-color: var(--c-muted);
+    border-style: dashed;
+    border-left-style: solid;
+  }
+  .post-content .coral-post .sd-layer b {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--c-fg);
+    line-height: 1.25;
+  }
+  .post-content .coral-post .sd-layer span {
+    font-size: 10.5px;
+    color: var(--c-muted);
+    line-height: 1.3;
+  }
+  .post-content .coral-post .sd-coral-e2e {
+    grid-column: 2;
+    grid-row: 2 / 6;
+    background: color-mix(in srgb, var(--c-success) 12%, var(--c-card));
+    border: 1.5px solid var(--c-success);
+    border-radius: 8px;
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 5px;
+  }
+  .post-content .coral-post .sd-badge-ok {
+    font-family: var(--c-font-mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--c-success) 18%, transparent);
+    color: var(--c-success);
+    white-space: nowrap;
+  }
+  .post-content .coral-post .sd-coral-e2e b {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--c-fg);
+    line-height: 1.25;
+  }
+  .post-content .coral-post .sd-coral-e2e span:not(.sd-badge-ok) {
+    font-size: 10.5px;
+    color: var(--c-muted);
+    line-height: 1.3;
+  }
+  .post-content .coral-post .sd-coral-contract {
+    grid-column: 2;
+    grid-row: 6;
+    background: color-mix(in srgb, var(--c-success) 5%, var(--c-card));
+    border: 1.2px dashed var(--c-success);
+    border-radius: 7px;
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 1px;
+  }
+  .post-content .coral-post .sd-coral-contract b {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--c-success);
+    line-height: 1.25;
+  }
+  .post-content .coral-post .sd-coral-contract span {
+    font-size: 10px;
+    color: var(--c-muted);
+    line-height: 1.25;
+  }
+  .post-content .coral-post .sd-partial {
+    background: color-mix(in srgb, var(--c-chart-4) 11%, var(--c-card));
+    border: 1px solid color-mix(in srgb, var(--c-chart-4) 45%, var(--c-border));
+    border-radius: 7px;
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 1px;
+  }
+  .post-content .coral-post .sd-partial b {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--c-fg);
+    line-height: 1.25;
+  }
+  .post-content .coral-post .sd-partial span {
+    font-size: 10px;
+    color: var(--c-muted);
+    line-height: 1.25;
+  }
+  .post-content .coral-post .sd-kernel {
+    grid-column: 4;
+    grid-row: 6;
+    background: color-mix(in srgb, var(--c-chart-1) 11%, var(--c-card));
+    border: 1px solid color-mix(in srgb, var(--c-chart-1) 45%, var(--c-border));
+    border-radius: 7px;
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 1px;
+  }
+  .post-content .coral-post .sd-kernel b {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--c-fg);
+    line-height: 1.25;
+  }
+  .post-content .coral-post .sd-kernel span {
+    font-size: 10px;
+    color: var(--c-muted);
+    line-height: 1.25;
+  }
+  .post-content .coral-post .sd-gap {
+    border: 1px dashed var(--c-border);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--c-fg) 2%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 6px;
+    font-family: var(--c-font-mono);
+    font-size: 9.5px;
+    color: var(--c-muted);
+    opacity: 0.78;
+  }
+  @media (max-width: 640px) {
+    .post-content .coral-post .stack-diag { min-width: 560px; }
   }
 
