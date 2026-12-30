@@ -1,0 +1,1809 @@
+---
+layout: post
+title: "Coral: The First End-to-End Verified Framework for LLM Serving"
+date: 2026-12-30
+author: "Shihang (Vic) Li, Keisuke Kamahori, Katie Hu, Thomas Anderson, Baris Kasikci, Simon Peter, Stephanie Wang"
+excerpt: "We introduce Coral, the first end-to-end verified framework for executable LLM serving, written in Rust and verified with Verus. Across six served targets on AMD MI210 and NVIDIA H100 GPUs, verified Coral matches or outperforms tuned vLLM while proving host control-plane correctness and cross-request isolation."
+tags: [research, inference, reliability]
+---
+
+<link rel="stylesheet" href="{{ site.github.url }}/assets/css/blog/2026-12-30-coral/coral.css">
+
+<div class="coral-post">
+
+  <!-- COLLAPSIBLE TABLE OF CONTENTS -->
+  <details class="toc">
+    <summary>Table of Contents</summary>
+    <nav class="toc-body" aria-label="Table of contents">
+      <ul class="toc-list">
+        <li><a href="#overview">1. Coral at a Glance</a></li>
+        <li><a href="#specification">2. What Serving Correctness Means</a></li>
+        <li>
+          <a href="#verification">3. How Coral Verifies Serving End to End</a>
+          <ul class="toc-sub">
+            <li><a href="#algebraic-rewrites">3.1 Algebraic Rewrites</a></li>
+            <li><a href="#plan-lowering">3.2 Execution Plan Lowering</a></li>
+            <li><a href="#gpu-launches">3.3 Faithful GPU Launches</a></li>
+            <li><a href="#runtime-memory">3.4 Runtime Memory Management</a></li>
+            <li><a href="#scheduling">3.5 Scheduling Policies</a></li>
+          </ul>
+        </li>
+        <li>
+          <a href="#implementation">4. Implementation</a>
+          <ul class="toc-sub">
+            <li><a href="#tcb">4.1 Trusted Computing Base</a></li>
+            <li><a href="#plugin-ecosystem">4.2 Open Plugin Ecosystem</a></li>
+          </ul>
+        </li>
+        <li>
+          <a href="#evaluation">5. Evaluation</a>
+          <ul class="toc-sub">
+            <li><a href="#eval-setup">5.1 Evaluation Setup</a></li>
+            <li><a href="#eval-results">5.2 Results</a></li>
+          </ul>
+        </li>
+        <li><a href="#future">6. Looking Ahead</a></li>
+      </ul>
+    </nav>
+  </details>
+
+  <!-- OPENING: MOTIVATION & EMPIRICAL STUDY -->
+  <section>
+    <p>
+      Modern LLM serving engines such as vLLM, SGLang, and TensorRT-LLM evolve constantly to keep up with new models,
+      accelerators, and cross-layer optimizations. Because these optimizations tangle state across requests, layers, and GPUs,
+      <strong>verifying correctness becomes the primary bottleneck</strong>. vLLM burns roughly
+      <a href="https://vllm.ai/blog/2026-07-16-keeping-vllm-production-quality">13 million CI job-minutes a month</a>,
+      yet GPU testing still misses silent corruption: loose floating-point tolerances cannot easily separate a harmless rounding
+      flip between close tokens from a host bug that
+      <a href="https://blog.cloudflare.com/kv-cache-exposure-remediation">leaks another user’s cached state</a>.
+    </p>
+    <p>
+      A major source of these failures is the <strong>host serving layer</strong>: the CPU control plane that schedules batches,
+      manages cached state, shards work across GPUs, and builds kernel arguments. Across one year of vLLM and SGLang issues,
+      71% of merged wrong-output fixes (300 of 422) were in host serving logic alone.
+    </p>
+    <details class="fv-box">
+      <summary>
+        <span class="fv-sum-left">Bug report analysis details</span>
+        <span class="fv-chev"></span>
+      </summary>
+      <div class="fv-body">
+        <p>
+          We collected all 5,916 bug-template GitHub issues filed on vLLM and SGLang between December 2025 and November 2026. Two
+          rubric-guided passes identified 1,436 wrong-output reports, of which 422 were closed by a merged fix PR. Each fix was
+          classified by the component its merged diff changed, with an independent model validating stratified samples (wrong-output
+          agreement 98%, &kappa; = 0.94, and root-cause agreement 85%, &kappa; = 0.82).
+        </p>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Selected host categories</th>
+                <th>Count</th>
+                <th>What goes wrong</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Kernel dispatch &amp; metadata</strong></td>
+                <td><code>49</code></td>
+                <td>Passing <a href="https://github.com/sgl-project/sglang/issues/46476" target="_blank" rel="noopener">wrong query widths/offsets</a> or <a href="https://github.com/vllm-project/vllm/issues/54359" target="_blank" rel="noopener">mismatched kernel block sizes</a> into a valid kernel.</td>
+              </tr>
+              <tr>
+                <td><strong>KV &amp; cached state</strong></td>
+                <td><code>44</code></td>
+                <td><a href="https://github.com/sgl-project/sglang/issues/22819" target="_blank" rel="noopener">Prefix-cache boundary corruption</a>, <a href="https://github.com/vllm-project/vllm/issues/37076" target="_blank" rel="noopener">KV allocator use-after-free</a>, or <a href="https://blog.cloudflare.com/kv-cache-exposure-remediation" target="_blank" rel="noopener">cross-request KV exposure</a>.</td>
+              </tr>
+              <tr>
+                <td><strong>Scheduling &amp; sampling</strong></td>
+                <td><code>36</code></td>
+                <td><a href="https://github.com/vllm-project/vllm/issues/38903" target="_blank" rel="noopener">Cross-request context contamination under async scheduling</a>, or <a href="https://github.com/sgl-project/sglang/issues/31071" target="_blank" rel="noopener">divergent speculative verify across ranks</a>.</td>
+              </tr>
+              <tr>
+                <td><strong>Parallelism logic</strong></td>
+                <td><code>23</code></td>
+                <td>Wrong tensor/expert split axis, dropped collectives, or <a href="https://github.com/sgl-project/sglang/issues/23729" target="_blank" rel="noopener">wrong bf16 MoE reductions under expert parallelism (EP &gt; 1)</a>.</td>
+              </tr>
+              <tr>
+                <td><strong>Buffer reuse &amp; graphs</strong></td>
+                <td><code>21</code></td>
+                <td>Aliased scratch buffers, <a href="https://github.com/sgl-project/sglang/issues/33656" target="_blank" rel="noopener">sliding-window KV write-position corruption</a>, or stale padding in captured graphs.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+    <p>
+      To catch these silent failures beyond GPU testing, recent work applies formal verification to parts of the serving stack.
+      GPU kernel verifiers
+      (e.g., <a href="https://doi.org/10.1145/3839470">Volta</a>,
+      <a href="https://arxiv.org/abs/2611.33817">SentryWard</a>,
+      <a href="https://arxiv.org/abs/2612.05654">TensorLean</a>,
+      <a href="https://github.com/VeriInfra-Lab/VeriTile">VeriTile</a>) check individual kernels, while host-side efforts
+      verify targeted properties such as batch-invariant determinism (<a href="https://arxiv.org/abs/2609.38981">Vosti</a>)
+      or abstract KV-cache protocols (<a href="https://haoailab.com/blogs/verifiable-llm-infra/">vStack / veriserve</a>). None
+      verify <strong>end-to-end functional correctness of executable serving code</strong>. Without that guarantee, even a
+      verified kernel runs on the wrong conversation if the host
+      <a href="https://github.com/sgl-project/sglang/issues/46476">passes wrong query offsets</a>,
+      <a href="https://github.com/sgl-project/sglang/issues/41494">overwrites a live KV page</a>, or
+      <a href="https://github.com/sgl-project/sglang/issues/23729">double-reduces a layer</a>.
+    </p>
+    <p>
+      We introduce <strong>Coral</strong> (<a href="https://github.com/coral-sys/coral">GitHub</a>), the first end-to-end
+      verified framework for executable LLM serving, written in Rust and verified with Verus. Coral proves that the host
+      control plane executes each model against its reference computation graph and isolates every request from concurrent
+      traffic. Its small, model- and hardware-agnostic core exposes open plugins for
+      models, operators, rewrites, kernels, backends, and schedulers. Coral ships today with AMD and NVIDIA GPU backends.
+    </p>
+  </section>
+
+  <!-- SECTION 1: CORAL AT A GLANCE -->
+  <section id="overview">
+    <h2>1. Coral at a Glance</h2>
+    <p>
+      Each served model starts from an unoptimized, single-request reference computation graph (e.g., from
+      Hugging Face) and its pinned checkpoint weights. Intuitively, serving is correct if every client’s token stream can be
+      explained as an independent execution of that reference graph on its own prompt and history, up to kernel floating-point
+      rounding.
+    </p>
+    <p>
+      To verify real serving optimizations without tangling unrelated concerns, Coral checks them in three steps:
+    </p>
+    <ul>
+      <li>
+        <strong>Algebraic optimizations</strong> (e.g., sharding layers across GPUs or rewriting operators for fusion) change
+        the math itself. Coral checks them by lowering the reference graph to an optimized graph using algebraic rewrite rules
+        proved exact over the real numbers.
+      </li>
+      <li>
+        <strong>Hardware optimizations</strong> (choosing GPU kernels, scratch buffers, and stream waits) map that math onto
+        real devices. Coral checks them in an execution plan, verifying that every launch binds the right operands, respects
+        buffer lifetimes and hardware limits, and matches the optimized graph.
+      </li>
+      <li>
+        <strong>Live serving</strong> depends on state that only exists as requests arrive (e.g., batching, key-value (KV) page
+        reuse and eviction, speculative rollbacks). Coral’s serving runtime is proved at compile time to keep each request’s
+        memory and outputs isolated across every dynamic interleaving.
+      </li>
+    </ul>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">End-to-End Verification Pipeline</span>
+      </div>
+      <div class="pipe" role="img" aria-label="Four-stage Coral verification pipeline from reference graph to optimized graph, execution plan, and serving runtime">
+        <div class="pipe-step s1"><b>Reference graph</b><span>Single-request model</span></div>
+        <div class="pipe-arr">Algebra</div>
+        <div class="pipe-step s2"><b>Optimized graph</b><span>Parallelism &amp; fusion</span></div>
+        <div class="pipe-arr">Lowering</div>
+        <div class="pipe-step s3"><b>Execution plan</b><span>Kernels &amp; launches</span></div>
+        <div class="pipe-arr">Execution</div>
+        <div class="pipe-step s4"><b>Serving runtime</b><span>Batches &amp; caches</span></div>
+      </div>
+    </div>
+
+    <p>
+      Three design principles shape this architecture so Coral can match production speed while keeping pace with continuous
+      optimization:
+    </p>
+
+    <h3>Decouple structure from numerics</h3>
+    <p>
+      Each GPU kernel sits behind a narrow contract declaring its buffer reads, writes, bounds, and (where declared) batch row
+      isolation. Proving the host against those contracts lets unmodified production libraries run today while letting external
+      kernel verifiers plug into the same boundary.
+    </p>
+
+    <h3>No ceiling on performance or expressiveness</h3>
+    <p>
+      Any compiler pass, heuristic, or coding agent can propose a lowered execution plan, and Coral’s single startup validator
+      checks it against the reference graph. Stable runtime mechanisms are proved at compile time, keeping serving overhead
+      negligible.
+    </p>
+
+    <h3>Verification cost proportional to scope of change</h3>
+    <p>
+      Small changes should never require re-verifying the serving engine. In Coral, serving a new model, scheduler, or kernel
+      layout needs no new proof, while adding an operator, rewrite rule, or backend requires only one isolated local proof
+      without touching the verified core.
+    </p>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Verification Cost for Common Tasks</span>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Proof work</th>
+              <th>Verification time</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Serve a new model (existing ops), scheduler, or plan</strong></td>
+              <td>None (checked automatically)</td>
+              <td><code>Zero to seconds</code></td>
+            </tr>
+            <tr>
+              <td><strong>Add a GPU kernel, fusion, or quantization format</strong></td>
+              <td>None (Rust layout declaration)</td>
+              <td><code>Milliseconds</code></td>
+            </tr>
+            <tr>
+              <td><strong>Add a new model op, rewrite rule, or GPU backend</strong></td>
+              <td>One isolated proof in the plugin</td>
+              <td><code>Seconds to 1 min</code></td>
+            </tr>
+            <tr>
+              <td><strong>Build a custom serving runtime</strong></td>
+              <td>Prove against Coral’s client spec</td>
+              <td>Depends on runtime</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: WHAT SERVING CORRECTNESS MEANS -->
+  <section id="specification">
+    <h2>2. What Serving Correctness Means</h2>
+    <p>
+      Coral’s client-facing specification defines serving correctness purely in terms of client-visible token streams and the
+      model’s reference graph. It does not mention any optimization, such as batching, paged KV caches, sliding windows, prefix
+      sharing, speculative drafting, or GPU graphs. An engine is free to combine any of them as long as every observed token
+      stream satisfies three core safety properties:
+    </p>
+    <ol>
+      <li>
+        <strong>Structural refinement (decoupled from numerics):</strong> Every emitted token is explained by evaluating the
+        reference model (or an optimized graph proved equivalent in exact real arithmetic) on the pinned weights. Each operator
+        may return any numerical result allowed by its rule, such as exact math or bounded floating-point rounding. An
+        optimization that drops an all-reduce or swaps two same-shaped weight matrices fails exact-real equivalence, whereas
+        legitimate kernel rounding differences across batch sizes do not. The serving proof alone makes no claim
+        of determinism, bit-exactness, or a global numerical error bound.
+      </li>
+      <li>
+        <strong>Per-request value isolation (non-interference):</strong> Each output of a request depends exclusively on that
+        request’s own prompt, earlier emitted tokens, decoding parameters, and pinned model weights. Shared prefix state is valid
+        only because the shared history independently explains the same value for every request that reads it.
+      </li>
+      <li>
+        <strong>Observational stream safety and fault containment:</strong> Every request stream is well-formed (e.g., valid refusal
+        and finish causes, no tokens after stream end or a server-wide fault). If a rounding kernel produces a finite number
+        outside a chosen tolerance, only outputs that depend on that number lose the value guarantee, while unrelated requests stay
+        intact. (Violating a kernel’s memory, integer, or exact-copy contract can invalidate the run as a whole.)
+      </li>
+    </ol>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Implementation-Independent Client Specification</span>
+      </div>
+      <div class="spec-flow" role="img" aria-label="A live serving engine with batching, shared KV pages, speculative drafting, and multi-GPU graphs outputs client streams that are each checked independently against the single-request reference model">
+        <div class="spec-prompts">
+          <div class="spec-prompt pa">Prompt A</div>
+          <div class="spec-prompt pb">Prompt B</div>
+        </div>
+        <div class="spec-arr" aria-hidden="true"></div>
+        <div class="spec-engine">
+          <div class="spec-engine-title">Live Serving Engine</div>
+          <div class="spec-engine-sub">Unconstrained by spec</div>
+          <div class="spec-engine-grid">
+            <div class="spec-feat">Continuous batching</div>
+            <div class="spec-feat">Shared KV &amp; prefixes</div>
+            <div class="spec-feat">Speculative rollback</div>
+            <div class="spec-feat">Multi-GPU graphs</div>
+          </div>
+        </div>
+        <div class="spec-streams">
+          <span class="spec-stream-lbl">Stream A</span>
+          <span class="spec-stream-lbl">Stream B</span>
+        </div>
+        <div class="spec-checks">
+          <div class="spec-checks-title">Client Specification</div>
+          <div class="spec-check">&#x2713; Matches Reference(Prompt A)</div>
+          <div class="spec-no-dep">No cross-request dependency</div>
+          <div class="spec-check">&#x2713; Matches Reference(Prompt B)</div>
+        </div>
+      </div>
+      <p class="panel-note">
+        The specification never restricts how the engine batches, caches, or parallelizes work internally. Each client’s
+        observed token stream must be explained by an independent run of the reference model, up to kernel
+        floating-point rounding.
+      </p>
+    </div>
+
+    <h3>Optional Properties</h3>
+    <p>
+      Stronger properties such as batch invariance, strict tenant-isolated caching, or fairness bounds often trade away
+      throughput or restrict experimental schedulers. Coral therefore keeps its base guarantee minimal: today’s served engines
+      prove base safety (every observed prefix of a client’s token stream is valid) without imposing liveness, fairness, or
+      determinism. Deployments that need stronger guarantees can opt into formal specifications for scheduling bounds,
+      determinism, tenant isolation, usage accounting, or fail-stop behavior that compose directly on top of the same
+      client-stream model.
+    </p>
+
+    <h3>Trust Boundary</h3>
+    <p>
+      Coral draws a clean division of labor between host and GPU. It formally verifies the host serving logic end to end
+      (graph rewrites, kernel arguments, memory lifetimes, page tables, and launch ordering). It trusts the author-supplied
+      reference graph, pinned checkpoints, Rust and Verus toolchains, host OS, device drivers (including faithful graph
+      replay), and each GPU kernel’s declared contract (memory bounds, integer facts, exact copies, and, where declared, row
+      isolation within a batch).
+    </p>
+    <p>
+      Because every kernel sits behind that narrow contract, external kernel verifiers can shrink the trusted base over time
+      without touching any host serving proof. Coral already includes preliminary offline integrations with
+      <a href="https://arxiv.org/abs/2611.33817">SentryWard</a> for verifying memory access bounds and
+      <a href="https://arxiv.org/abs/2612.05654">TensorLean</a> for checking kernel proof bundles (including numerical
+      tolerances) against the same contracts.
+    </p>
+
+    <details class="fv-box">
+      <summary>
+        <span class="fv-sum-left">Formal specification details</span>
+        <span class="fv-chev"></span>
+      </summary>
+      <div class="fv-body">
+        <h4>The session theorem</h4>
+        <p>
+          Fix a pinned reference model, a decoding rule, and any admissible operator relation <code>&rho;</code>. An admissible
+          relation accepts exact results, agrees with host-computed operators, and allows no invalid discrete choice. Over all
+          such relations, Coral’s session theorem has this shape:
+        </p>
+        <pre><code>&forall; admissible &rho;, &forall; interleaved client schedule:
+  for every admitted request q (prompt p, prior outputs y):
+    1. every emitted token t satisfies t &isin; Allowed(&theta;_q, y, logits(E))
+       for some single-request reference explanation E of p ++ y under &rho;
+    2. q's client stream obeys Recv &middot; Tok* &middot; [End] with no cross-request dataflow</code></pre>
+        <p>
+          Because the theorem holds for <em>every</em> admissible <code>&rho;</code>, it is non-vacuous even with zero accuracy
+          assumptions on GPU rounding kernels. Every value feeding a clean token is proved to come from the operand provenance
+          prescribed by the reference graph (up to the kernel’s trusted row-isolation property). Plugging in a tighter kernel
+          error bound later narrows <code>&rho;</code> and strengthens the end-to-end conclusion automatically, with no changes
+          to any scheduling or memory proof.
+        </p>
+        <p>
+          <strong>Handling nondeterminism in decoding:</strong> Random sampling does not fix a single output token, so
+          <code>Allowed(&theta;_q, y, logits)</code> requires support membership rather than exact equality. A sampled token
+          must belong to the valid post-filter set (after temperature, top-k, top-p, or min-p), whereas greedy decoding requires
+          the exact argmax (tie-broken by lowest token ID). Statistical distribution quality across repeated runs remains
+          outside the safety claim.
+        </p>
+
+        <h4>Why floating-point rounding cannot hide a host serving bug</h4>
+        <p>
+          Suppose a buggy optimizer adds a value from another request and subtracts it later. In exact real arithmetic,
+          <code>(x + z) - z = x</code>, yet in floating point a large <code>z</code> can wipe out the low bits of <code>x</code>.
+          Algebraic equality alone would be too weak to catch that leak.
+        </p>
+        <p>
+          Coral prevents this by checking operand provenance alongside algebraic equivalence. Every model step declares which
+          earlier steps it may read, and the startup validator binds every kernel input to a permitted producer. Unrelated state
+          from another request has no valid binding, so the plan is rejected before serving starts, even if the final output
+          happens to match by coincidence. If a finite result falls outside a chosen tolerance, only tokens whose dependency
+          chain reaches that result lose the value guarantee, while violations of memory bounds, integer facts, or exact copies
+          invalidate the run as a whole.
+        </p>
+        <p>
+          Conversely, a valid change in reduction order can flip two nearly tied token scores.
+          <a href="https://arxiv.org/abs/2609.38981">Batch-invariant execution</a> addresses cross-batch variation, while proving
+          agreement with an exact reference requires an additional numerical error bound (Section 6).
+        </p>
+
+        <h4>Optional property catalog</h4>
+        <p>
+          Each optional property below is a separate predicate over the same client-visible stream (plus any engine-supplied
+          witness data). Properties compose by conjunction with the base safety specification. Today’s served targets focus on
+          the base safety claim, while engines that need stronger guarantees can prove any subset alongside it.
+        </p>
+        <div class="tbl-wrap">
+          <table class="tbl-props">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Optional properties</th>
+                <th>What they add</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Liveness &amp; fairness</strong></td>
+                <td>Bounded starvation, bounded wait, oldest-first progress, bounded cancellation</td>
+                <td>Upper bounds on how many engine steps an admitted request waits for its next event or for a client cancel to take effect.</td>
+              </tr>
+              <tr>
+                <td><strong>Consistency &amp; determinism</strong></td>
+                <td>Batch invariance, consistent explanation between preemptions</td>
+                <td>Identical outputs regardless of co-scheduled requests (given deterministic kernels), or one unified explanation across all tokens between preemptions.</td>
+              </tr>
+              <tr>
+                <td><strong>Multi-tenancy &amp; billing</strong></td>
+                <td>Tenant-isolated prefix caching, verified usage accounting</td>
+                <td>Forbids cross-tenant KV reuse even on identical prompts, and proves reported prompt, completion, and cache-hit counts match the execution log.</td>
+              </tr>
+              <tr>
+                <td><strong>Failure semantics</strong></td>
+                <td>Server-wide fail-stop, no arbitrary per-request failure</td>
+                <td>Restricts when a request may terminate with failure (only after a logged fault or invalid output scores such as NaN logits).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- SECTION 3: HOW CORAL VERIFIES SERVING END TO END -->
+  <section id="verification">
+    <h2>3. How Coral Verifies Serving End to End</h2>
+    <p>
+      Coral proves end-to-end serving correctness as a chain of refinement layers, starting from the single-request reference
+      model and stepping down to live multi-request GPU execution. Static optimization and launch checks run once at server
+      startup inside a verified validator, while runtime memory management and scheduling boundaries are enforced by the
+      verified serving runtime.
+    </p>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Coral Verification Architecture</span>
+        <span class="panel-sub" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <span style="color:var(--c-success);font-weight:700;">&#9632; Verified</span>
+          <span style="color:var(--c-chart-1);font-weight:700;">&#9632; Trusted</span>
+          <span style="color:var(--c-muted);">&#9633; Untrusted</span>
+        </span>
+      </div>
+      <div class="arch" role="img" aria-label="Coral verification architecture split into server startup checked once by a verified startup validator covering stages 3.1 to 3.3, and live serving enforced by the verified serving runtime covering stages 3.4 and 3.5">
+        <div class="arch-zone">
+          <div class="arch-zhdr"><b>SERVER STARTUP</b><span>Checked once</span></div>
+          <div class="arch-inputs cols3">
+            <div class="arch-chip trusted"><b>Ref Graph</b><span>+ weights</span></div>
+            <div class="arch-chip untrusted"><b>Execution plan</b></div>
+            <div class="arch-chip trusted"><b>Kernel</b><span>contracts</span></div>
+          </div>
+          <div class="arch-down">&darr;</div>
+          <div class="arch-box">
+            <div class="arch-box-title">&#x2713; Verified Startup Validator</div>
+            <div class="arch-stages">
+              <div class="arch-stage">3.1 Ref &rarr; Opt Graph</div>
+              <div class="arch-stage">3.2 Opt Graph &rarr; Plan</div>
+            </div>
+            <div class="arch-stages one">
+              <div class="arch-stage">3.3 Plan &rarr; GPU Launches</div>
+            </div>
+          </div>
+          <div class="arch-down err">&darr;</div>
+          <div class="arch-pill err">&#x2715; Reject before serving</div>
+        </div>
+
+        <div class="arch-bridge">Verified<br />launches</div>
+
+        <div class="arch-zone">
+          <div class="arch-zhdr"><b>LIVE SERVING</b><span>Low-overhead runtime</span></div>
+          <div class="arch-inputs cols2">
+            <div class="arch-chip untrusted"><b>Scheduler</b><span>Batches, eviction, rollback</span></div>
+            <div class="arch-chip"><b>Client prompts</b><span>Concurrent traffic</span></div>
+          </div>
+          <div class="arch-down">&darr;</div>
+          <div class="arch-box">
+            <div class="arch-box-title">&#x2713; Verified Serving Runtime</div>
+            <div class="arch-stages one">
+              <div class="arch-stage">3.4 Memory Safety &amp; Semantic Refinement</div>
+            </div>
+            <div class="arch-stages one">
+              <div class="arch-stage">3.5 Verified Policy Boundary</div>
+            </div>
+          </div>
+          <div class="arch-down ok">&darr;</div>
+          <div class="arch-pill ok">&#x2713; Isolated Client Streams (Section 2)</div>
+        </div>
+      </div>
+      <p class="panel-note">
+        Solid green components are formally verified in Verus, blue inputs are trusted assumptions (Section 2), and dashed
+        boxes are untrusted and can change freely without new proofs.
+      </p>
+    </div>
+
+    <h3 id="algebraic-rewrites">3.1 Algebraic Rewrites</h3>
+    <p>
+      The first refinement step connects the single-request <strong>reference graph</strong> to an <strong>optimized
+      graph</strong> that introduces mathematical transformations such as tensor parallelism, expert sharding, and operator
+      fusion. Each rewrite rule is proved once in Verus to preserve exact real-arithmetic semantics, then reused across any
+      model or deployment with no new proofs. Because Coral uses translation validation (checking the output rather than the
+      optimizer), any compiler pass, heuristic, or coding agent can propose an optimized graph with a log of its rewrite steps.
+      The verified startup validator replays that log to confirm every transformation is legal.
+    </p>
+    <p>
+      For example, splitting a linear layer’s reduction dimension across GPUs requires summing the partial outputs
+      with an all-reduce, so a buggy pass that drops or duplicates that collective fails validation immediately. The same
+      mechanism scales to complex multi-GPU rewrites, such as sharding a quantized MoE layer
+      across GPUs under expert parallelism, where each GPU evaluates a disjoint subset of experts on its routed tokens and
+      combines the partial outputs across devices. The proved rewrite rule ensures that every expert is assigned to exactly
+      one GPU, routing decisions remain untouched, block quantization scales stay aligned with their partitions, and the
+      summed result matches the unsharded reference layer.
+    </p>
+
+    <div class="bug-diff">
+      <div class="bug-diff-hdr">
+        <span>Illustrative bug (Python): missing cross-GPU reduction</span>
+        <span class="bug-diff-tag">Rejected at startup</span>
+      </div>
+      <pre><code>def moe_layer_forward(x, routed_experts):
+    partial = run_local_experts(x, routed_experts)
+<span class="dl-del">-   return partial                  # silent corruption: each GPU keeps only its local shard</span><span class="dl-add">+   return all_reduce_sum(partial)  # required by the proved expert-parallel rewrite rule</span></code></pre>
+      <div class="bug-diff-foot">
+        Dropping, duplicating, or misordering a collective still produces finite tensors without crashing. Coral’s startup
+        validator replays the rewrite log and rejects the plan before serving starts.
+      </div>
+    </div>
+
+    <details class="fv-box">
+      <summary>
+        <span class="fv-sum-left">How algebraic rewrite validation works</span>
+        <span class="fv-chev"></span>
+      </summary>
+      <div class="fv-body">
+        <p>
+          <strong>Why translation validation instead of a verified compiler:</strong> Parallelism strategies, quantization
+          layouts, and kernel fusions evolve too quickly to verify an entire optimizing compiler. Instead, Coral keeps the plan
+          builder untrusted and requires it to emit a compact rewrite certificate naming one local rewrite for each changed node
+          of the reference graph. Nobody writes the optimized graph by hand: the startup validator derives it from the
+          reference graph and the certificate.
+        </p>
+        <p>
+          <strong>Three rewrite primitives, proved once over the reals:</strong> Every certificate entry is one of three forms:
+        </p>
+        <ul>
+          <li><strong>Partitioning:</strong> splits a tensor dimension into disjoint pieces that cover the original range exactly once with whole lengths.</li>
+          <li><strong>Replication:</strong> duplicates a tensor across ranks without altering its value.</li>
+          <li><strong>Proved algebraic law:</strong> replaces a node with an algebraically equal subgraph (such as column/row tensor parallelism, quantized MoE expert sharding, or operator fusion) whose equivalence is proved once in a plugin over exact real arithmetic.</li>
+        </ul>
+        <p>
+          <strong>Structural checks at startup:</strong> At boot, the startup validator checks that the derived graph stays
+          acyclic, partitions cover their ranges cleanly with no gaps or overlaps, and every rewritten subgraph preserves its
+          original inputs. It also forbids splitting, copying, or replacing discrete choices such as token sampling or MoE
+          expert routing. Composing these local checks across a full model takes milliseconds and requires zero per-model Verus
+          proofs.
+        </p>
+      </div>
+    </details>
+
+    <h3 id="plan-lowering">3.2 Execution Plan Lowering</h3>
+    <p>
+      The second refinement step lowers the optimized graph into an <strong>execution plan</strong> that assigns
+      GPU kernels, scratch buffers, and stream synchronization. Even when the math is right, a lowering bug can
+      swap two same-shaped weight matrices (such as key and value projections) or reuse a scratch buffer that a later
+      residual connection still needs. At startup, the validator traces dataflow across every planned operation, proving
+      that each kernel reads the value produced for it, that pinned weights match the checkpoint, and that no buffer
+      is overwritten while still live.
+    </p>
+
+    <div class="bug-diff">
+      <div class="bug-diff-hdr">
+        <span>Illustrative bug (Python): overwriting a live residual buffer</span>
+        <span class="bug-diff-tag">Rejected at startup</span>
+      </div>
+      <pre><code>def mlp_residual_block(x, s, p):
+    linear_silu(x, out=s)
+    linear_down(s, out=p)
+<span class="dl-del">-   all_reduce_sum(p, out=x)  # clobbers residual input x before Add</span><span class="dl-add">+   all_reduce_sum(p, out=s)  # safe: s is no longer live after linear_down</span>
+    add(x, s, out=x)</code></pre>
+      <div class="bug-diff-foot">
+        Writing the all-reduce output into <code>x</code> saves memory but silently destroys the residual input. Coral’s
+        startup dataflow check tracks live buffers and rejects the plan.
+      </div>
+    </div>
+
+    <figure class="mlp" aria-labelledby="graphs-title">
+      <h4 id="graphs-title">Lowering a multilayer perceptron (MLP) from reference graph to execution plan</h4>
+      <div class="level">
+        <h5>Reference graph</h5>
+        <p>The model applies two linear layers with a SiLU activation between them, plus a residual connection that adds
+          input X back to the result. Device placement and batching are left open.</p>
+        <svg role="img" aria-label="Input flows through Linear, SiLU and Linear before the residual addition."></svg>
+      </div>
+      <div class="level">
+        <h5>Optimized graph</h5>
+        <p>To shard across two GPUs, the rewrite splits the hidden dimension. Each branch computes its own partial output,
+          and an explicit sum combines them before adding X.</p>
+        <svg role="img" aria-label="The same input feeds the GPU 0 and GPU 1 partitions. Their partial outputs are summed before adding the input."></svg>
+      </div>
+      <div class="level">
+        <h5>Execution plan</h5>
+        <p>The execution plan assigns kernels, buffers, and stream waits. Each GPU fuses the first linear layer
+          with SiLU, writes its partial result to P, exchanges partials over the communication stream via all-reduce, and
+          only then adds X.</p>
+        <svg role="img" aria-label="On each GPU a fused Linear and SiLU kernel feeds a second Linear kernel. The communication stream waits for the partial result. The compute stream waits for the all-reduce before adding the original input."></svg>
+      </div>
+      <figcaption class="note"><strong>Verified buffer reuse:</strong> The all-reduce safely reuses scratch buffer <b>S</b>
+        after the second linear kernel finishes reading it. Reusing <b>X</b> would clobber the residual input before the final
+        <code>Add</code>, so the startup validator rejects it.</figcaption>
+    </figure>
+
+    <h3 id="gpu-launches">3.3 Faithful GPU Launches</h3>
+    <p>
+      Execution-plan validation (3.2) proves that the plan’s dataflow and buffer lifetimes are sound assuming each kernel
+      behaves as declared. Two device-level boundaries remain before the GPU executes it: binding each planned operation to
+      a real GPU kernel binary without writing per-kernel proofs, and ensuring captured GPU graphs preserve the plan’s
+      launches and dependencies.
+    </p>
+    <p>
+      To use a production GPU kernel (e.g., FlashAttention, fused MoE, vendor BLAS) with zero Verus proofs per kernel,
+      the author writes a short Rust contract declaring the kernel’s buffer directions, shapes, and index expressions. Verus
+      proves the startup validator’s contract checker once for all kernels, and at startup Coral verifies that every launch’s
+      binary hash, arguments, grid dimensions, and hardware limits match that contract.
+    </p>
+
+    <div class="bug-diff">
+      <div class="bug-diff-hdr">
+        <span>Illustrative bug (Python): wrong length metadata passed to a valid kernel</span>
+        <span class="bug-diff-tag">Rejected at startup</span>
+      </div>
+      <pre><code>def launch_decode_attn(q, page_table, req, k_cache, v_cache, out):
+<span class="dl-del">-   paged_attn(q, page_table, req.prompt_lens, k_cache, v_cache, out)  # drops generated KV tokens</span><span class="dl-add">+   paged_attn(q, page_table, req.seq_lens,    k_cache, v_cache, out)  # matches full history</span></code></pre>
+      <div class="bug-diff-foot">
+        The attention kernel binary is bug-free and every pointer is in bounds, yet passing truncated lengths silently corrupts
+        generation. Coral checks every launch argument against the kernel contract below.
+      </div>
+    </div>
+
+    <details class="fv-box">
+      <summary>
+        <span class="fv-sum-left">Example: paged attention in Coral</span>
+        <span class="fv-chev"></span>
+      </summary>
+      <div class="fv-body">
+        <p>
+          In this simplified declaration, <code>i</code> selects a batch row and <code>t</code> a token position. With four
+          entries per page, token position 3 maps to page index <code>3 / 4 = 0</code> and offset <code>3 % 4 = 3</code>.
+        </p>
+        <div class="panel">
+          <div class="panel-hdr">
+            <span class="panel-title">Paged KV decode attention (Rust, zero Verus proof)</span>
+            <span class="panel-sub">checked by rustc in ms &bull; matched whole at startup</span>
+          </div>
+          <pre><code class="language-rust"><span class="rs-attr">#[kernel_contract(items = <span class="rs-num">0</span>..B, grid = (H, B, <span class="rs-num">1</span>), block = <span class="rs-num">128</span>)]</span>
+<span class="rs-kw">fn</span> <span class="rs-fn">paged_attn</span>&lt;<span class="rs-kw">const</span> B: <span class="rs-ty">Rows</span>, <span class="rs-kw">const</span> H: <span class="rs-ty">usize</span>, <span class="rs-kw">const</span> D: <span class="rs-ty">usize</span>,
+              <span class="rs-kw">const</span> P: <span class="rs-ty">Dynamic</span>, <span class="rs-kw">const</span> MAX_PAGES: <span class="rs-ty">usize</span>, <span class="rs-kw">const</span> PAGE: <span class="rs-ty">usize</span>&gt;(
+    q:          <span class="rs-mac">In!</span>(<span class="rs-ty">Bf16</span>, [B, H, D]),
+    page_table: <span class="rs-mac">In!</span>(<span class="rs-ty">I32</span>,  [B, MAX_PAGES]),
+    seq_lens:   <span class="rs-mac">In!</span>(<span class="rs-ty">I32</span>,  [B]),
+    k_cache:    <span class="rs-mac">In!</span>(<span class="rs-ty">Bf16</span>, [P, PAGE, H, D]),
+    v_cache:    <span class="rs-mac">In!</span>(<span class="rs-ty">Bf16</span>, [P, PAGE, H, D]),
+    out:        <span class="rs-mac">Out!</span>(<span class="rs-ty">Bf16</span>, [B, H, D]),
+    _:          <span class="rs-mac">Scalar!</span>(B),
+) {
+    <span class="rs-kw">let</span> kv_idx = (<span class="rs-num">0</span>..B).<span class="rs-fn">map</span>(|i| {
+        (<span class="rs-num">0</span>..seq_lens[i]).<span class="rs-fn">map</span>(|t| (page_table[i][t / PAGE], t % PAGE))
+    });
+    <span class="rs-ty">AttentionCoreOp</span> { qrot: q, kcache: k_cache.<span class="rs-fn">index</span>(kv_idx),
+                      vcache: v_cache.<span class="rs-fn">index</span>(kv_idx), out }
+}</code></pre>
+          <p class="panel-note">The same three indexing operations cover other serving access patterns:</p>
+          <ul class="ex-list">
+            <li><strong>Ragged chunked prefill:</strong> <code class="language-rust">q.<span class="rs-fn">index</span>((<span class="rs-num">0</span>..B).<span class="rs-fn">map</span>(|i| cu_seqlens[i]..cu_seqlens[i + <span class="rs-num">1</span>]))</code></li>
+            <li><strong>Guarded recurrent state:</strong> <code class="language-rust">state.<span class="rs-fn">index</span>((<span class="rs-num">0</span>..B).<span class="rs-fn">filter</span>(|i| has_state[i] != <span class="rs-num">0</span>).<span class="rs-fn">map</span>(|i| read_unit[i]))</code></li>
+            <li><strong>MoE expert routing:</strong> <code class="language-rust">tokens.<span class="rs-fn">index</span>((<span class="rs-num">0</span>..E).<span class="rs-fn">map</span>(|e| (<span class="rs-num">0</span>..N).<span class="rs-fn">filter</span>(|c| owner[c] == e)))</code></li>
+          </ul>
+        </div>
+        <p>
+          <strong>Why a three-combinator index language:</strong> Restricting contracts to ranges, <code>map</code>, and
+          <code>filter</code> (instead of arbitrary Rust or SMT predicates) is a deliberate tradeoff. Those three combinators
+          cover every production serving pattern above while keeping bounds and disjoint-write checking decidable, fast at
+          startup, and free of per-kernel Verus proofs.
+        </p>
+        <p>From every <code>buf.index(coords)</code>, Verus proves three obligations generically across all kernels:</p>
+        <ul>
+          <li><strong>Bounds:</strong> every coordinate lies inside the declared buffer shape.</li>
+          <li><strong>Direction:</strong> inputs use only <code>In!</code>/<code>InOut!</code> and outputs only <code>Out!</code>/<code>InOut!</code> (enforced by <code>rustc</code>).</li>
+          <li><strong>Disjoint writes:</strong> distinct work items write disjoint coordinates, and no write overlaps another item’s read.</li>
+        </ul>
+        <p>
+          A valid contract alone cannot catch a misconfigured launch. At startup, Coral therefore checks that every planned
+          launch matches its contract (binary hash, grid, arguments, alignment, and collective ranks) and stays within hardware
+          limits such as 32-bit addressing offsets and shared-memory caps.
+        </p>
+
+        <h4>Discharging kernel contracts with external verifiers</h4>
+        <p>
+          Consider a kernel processing two requests in one batch launch. Proving that every load stays inside the allocated
+          batch buffer still allows row 0 to read row 1, so reasoning about isolation requires separating memory safety from
+          cross-row dataflow. To discharge a kernel contract with external GPU verifiers, Coral’s offline tools export four
+          obligations for any kernel and contract:
+        </p>
+        <ul>
+          <li><strong>Memory bounds:</strong> bounds every load and store by the declared memory regions.</li>
+          <li><strong>Safe execution:</strong> requires execution to finish without races, faults, or undefined behavior.</li>
+          <li><strong>Input isolation:</strong> requires each output to be independent of bytes outside its declared inputs.</li>
+          <li><strong>Functional and numerical correctness:</strong> relates each result to the specified operation on those inputs under the declared numerical rule.</li>
+        </ul>
+        <p>
+          The SentryWard adapter accepts a passing memory-bounds certificate only when the verified entry and contract match
+          the deployed kernel. The TensorLean reader can accept proof bundles covering all four obligations, checking the
+          recorded Lean build, theorem names, axioms, PTX (NVIDIA GPU assembly) entry, and contract tolerance (Lean itself runs
+          separately). Both integrations are preliminary and offline: coverage depends on the kernel and property, and relies on
+          the external verifier’s device model and the link between checked PTX and the deployed binary.
+        </p>
+      </div>
+    </details>
+
+    <p>
+      For captured GPU graphs, serving engines record hundreds of launches into a graph and replay them in one call to
+      eliminate per-token CPU launch overhead. During capture, vendor libraries and the GPU runtime can emit internal
+      launches, alter dependency edges, or introduce overlapped kernel execution (such as Programmatic Dependent Launch
+      (PDL) on NVIDIA GPUs). Before allowing replay, Coral reads the captured nodes and dependency edges back from the
+      runtime and verifies that every captured launch and dependency path (including any early reads under PDL) is
+      race-free, with zero overhead during replay.
+    </p>
+
+    <aside class="case-study" aria-label="Case study: Overlapped launch (PDL)">
+      <div class="case-study-hdr">
+        <span class="case-study-pill">Case study</span>
+        <span class="case-study-title">Overlapped launch (PDL): verified overlap vs. data race</span>
+      </div>
+      <figure>
+      <div class="scroll-hint">Swipe to scroll &rarr;</div>
+      <div class="async-plot" tabindex="0" role="group" aria-label="Kernel timelines">
+      <svg viewBox="0 0 680 236" width="100%" height="236" role="img" aria-label="Comparison of plain stream, safe PDL overlap, and unchecked PDL data race">
+        <!-- Timeline 1: Plain -->
+        <text x="0" y="14" fill="var(--c-fg)" font-size="11.5" font-weight="700">1. Plain Edge</text>
+        <rect x="92" y="2" width="60" height="16" rx="8" fill="var(--c-warning)" opacity="0.18" />
+        <text x="122" y="13.5" fill="var(--c-warning)" font-size="9" font-weight="700" text-anchor="middle" class="mono">Idle gap</text>
+        <text x="0" y="38" fill="var(--c-muted)" font-size="10.5" font-weight="600">Kernel A</text>
+        <text x="0" y="64" fill="var(--c-muted)" font-size="10.5" font-weight="600">Kernel B</text>
+        <rect x="64" y="23" width="210" height="22" rx="4" fill="var(--c-chart-1)" opacity="0.26" stroke="var(--c-chart-1)" stroke-width="1.2" />
+        <text x="169" y="38" fill="var(--c-fg)" font-size="10" font-weight="600" text-anchor="middle">Write buf</text>
+        <rect x="276" y="23" width="76" height="22" rx="4" fill="var(--c-chart-1)" opacity="0.14" stroke="var(--c-chart-1)" stroke-width="1" />
+        <text x="314" y="38" fill="var(--c-fg)" font-size="9.5" text-anchor="middle">Epilogue</text>
+        <rect x="354" y="23" width="44" height="48" rx="4" fill="var(--c-warning)" opacity="0.18" stroke="var(--c-warning)" stroke-dasharray="3 2" />
+        <text x="376" y="51" fill="var(--c-warning)" font-size="9" font-weight="700" text-anchor="middle" class="mono">IDLE</text>
+        <rect x="400" y="49" width="106" height="22" rx="4" fill="var(--c-chart-4)" opacity="0.16" stroke="var(--c-chart-4)" stroke-width="1" />
+        <text x="453" y="64" fill="var(--c-fg)" font-size="9.5" text-anchor="middle">Setup</text>
+        <rect x="508" y="49" width="164" height="22" rx="4" fill="var(--c-chart-4)" opacity="0.28" stroke="var(--c-chart-4)" stroke-width="1.2" />
+        <text x="590" y="64" fill="var(--c-fg)" font-size="10" font-weight="600" text-anchor="middle">Read buf</text>
+
+        <!-- Timeline 2: Safe PDL -->
+        <text x="0" y="96" fill="var(--c-success)" font-size="11.5" font-weight="700">2. Verified PDL</text>
+        <rect x="104" y="84" width="88" height="16" rx="8" fill="var(--c-success)" opacity="0.16" />
+        <text x="148" y="95.5" fill="var(--c-success)" font-size="9" font-weight="700" text-anchor="middle" class="mono">&#x2713; Early-read</text>
+        <text x="0" y="120" fill="var(--c-muted)" font-size="10.5" font-weight="600">Kernel A</text>
+        <text x="0" y="148" fill="var(--c-muted)" font-size="10.5" font-weight="600">Kernel B</text>
+        <rect x="64" y="105" width="210" height="22" rx="4" fill="var(--c-chart-1)" opacity="0.26" stroke="var(--c-chart-1)" stroke-width="1.2" />
+        <text x="169" y="120" fill="var(--c-fg)" font-size="10" font-weight="600" text-anchor="middle">Write buf</text>
+        <rect x="276" y="105" width="76" height="22" rx="4" fill="var(--c-chart-1)" opacity="0.14" stroke="var(--c-chart-1)" stroke-width="1" />
+        <text x="314" y="120" fill="var(--c-fg)" font-size="9.5" text-anchor="middle">Epilogue</text>
+        <line x1="250" y1="103" x2="250" y2="133" stroke="var(--c-success)" stroke-width="2" />
+        <text x="244" y="135" fill="var(--c-success)" font-size="8.5" font-weight="700" text-anchor="end" class="mono">TRIGGER</text>
+        <rect x="250" y="133" width="102" height="22" rx="4" fill="var(--c-success)" opacity="0.20" stroke="var(--c-success)" stroke-width="1.2" />
+        <text x="301" y="148" fill="var(--c-fg)" font-size="9.5" font-weight="600" text-anchor="middle">Overlap setup</text>
+        <line x1="354" y1="103" x2="354" y2="158" stroke="var(--c-success)" stroke-width="2.2" stroke-dasharray="4 2" />
+        <rect x="358" y="133" width="44" height="22" rx="4" fill="var(--c-success)" opacity="0.30" stroke="var(--c-success)" stroke-width="1.4" />
+        <text x="380" y="148" fill="var(--c-fg)" font-size="9.5" font-weight="700" text-anchor="middle" class="mono">WAIT</text>
+        <rect x="404" y="133" width="164" height="22" rx="4" fill="var(--c-chart-4)" opacity="0.28" stroke="var(--c-chart-4)" stroke-width="1.2" />
+        <text x="486" y="148" fill="var(--c-fg)" font-size="10" font-weight="600" text-anchor="middle">Read buf</text>
+        <rect x="574" y="133" width="98" height="22" rx="4" fill="var(--c-success)" opacity="0.14" stroke="var(--c-success)" stroke-dasharray="3 2" />
+        <text x="623" y="148" fill="var(--c-success)" font-size="9.5" font-weight="700" text-anchor="middle">Time saved</text>
+
+        <!-- Timeline 3: Unchecked PDL -->
+        <text x="0" y="182" fill="var(--c-destructive)" font-size="11.5" font-weight="700">3. Unchecked PDL</text>
+        <rect x="122" y="170" width="102" height="16" rx="8" fill="var(--c-destructive)" opacity="0.16" />
+        <text x="173" y="181.5" fill="var(--c-destructive)" font-size="9" font-weight="700" text-anchor="middle" class="mono">&#x2715; Refused at boot</text>
+        <text x="0" y="206" fill="var(--c-muted)" font-size="10.5" font-weight="600">Kernel A</text>
+        <text x="0" y="224" fill="var(--c-muted)" font-size="10.5" font-weight="600">Kernel B</text>
+        <rect x="64" y="191" width="288" height="18" rx="4" fill="var(--c-chart-1)" opacity="0.26" stroke="var(--c-chart-1)" stroke-width="1.2" />
+        <text x="208" y="203.5" fill="var(--c-fg)" font-size="9.5" font-weight="600" text-anchor="middle">Still writing buf...</text>
+        <rect x="250" y="211" width="102" height="16" rx="4" fill="var(--c-destructive)" opacity="0.22" stroke="var(--c-destructive)" stroke-width="1.3" />
+        <text x="301" y="222.5" fill="var(--c-destructive)" font-size="9" font-weight="700" text-anchor="middle">DATA RACE</text>
+        <rect x="354" y="211" width="164" height="16" rx="4" fill="var(--c-chart-4)" opacity="0.18" stroke="var(--c-chart-4)" stroke-width="1" />
+        <text x="436" y="222.5" fill="var(--c-fg)" font-size="9" text-anchor="middle">Stale read</text>
+      </svg>
+      </div>
+      <figcaption>In the middle schedule, kernel B overlaps setup ahead of its wait barrier while keeping its early reads disjoint from A’s writes. In the bottom schedule, B reads the buffer before A finishes writing, so Coral refuses that plan at startup.</figcaption>
+      </figure>
+    </aside>
+
+    <details class="fv-box">
+      <summary>
+        <span class="fv-sum-left">Verifying captured GPU graphs</span>
+        <span class="fv-chev"></span>
+      </summary>
+      <div class="fv-body">
+        <h4>Why exact graph equality fails</h4>
+        <p>
+          Exact graph equality would reject valid production captures, because vendor libraries insert internal nodes (such as
+          split-K reduction kernels, workspace memsets, or synchronization nodes) and reorder independent streams during
+          capture. Instead, the startup validator checks conflict ordering: every edge goes
+          forward in topological order, and every pair of conflicting accesses (write-read or write-write) is connected by a
+          directed path. Independent calls (such as writing keys on stream 1 and values on stream 2) may run concurrently or in
+          either order, while attention on stream 3 must wait for both.
+        </p>
+        <div class="bug-diff">
+          <div class="bug-diff-hdr">
+            <span>Illustrative bug (Python): missing stream synchronization before attention</span>
+            <span class="bug-diff-tag">Rejected at startup</span>
+          </div>
+          <pre><code>def launch_attention(k, v, s3, ev_keys, ev_values):
+<span class="dl-del">-   # missing s3.wait_event(ev_keys)  # race: stream 1 may still be writing keys</span><span class="dl-add">+   s3.wait_event(ev_keys)            # waits for stream 1 to finish writing keys</span>
+    s3.wait_event(ev_values)
+    attention(k, v, stream=s3)</code></pre>
+        </div>
+        <figure class="trace">
+          <h4>What must finish before attention runs?</h4>
+          <div class="axis">One GPU &middot; three streams &middot; time &rarr;</div>
+          <strong>&#x2713; Wait for keys and values</strong>
+          <div class="timeline">
+            <div class="lane"><small>Stream 1</small><b class="keys">Write keys</b></div>
+            <div class="lane"><small>Stream 2</small><b class="values">Write values</b></div>
+            <div class="lane"><small>Stream 3</small><b class="attn">Attention</b><b class="proj">Proj.</b></div>
+            <div class="guide"></div>
+          </div>
+          <div class="unsafe">
+            <strong>&#x2715; Wait only for values</strong>
+            <div class="timeline unsafe">
+              <div class="lane"><small>Stream 1</small><b class="keys">Write keys</b></div>
+              <div class="lane"><small>Stream 2</small><b class="values">Write values</b></div>
+              <div class="lane"><small>Stream 3</small><b class="attn">Attention</b><b class="proj">Proj.</b></div>
+              <div class="guide"></div>
+            </div>
+          </div>
+          <figcaption>The dashed line marks the start of attention. In the second schedule, stream 1 is still writing keys when attention starts. Timing is illustrative.</figcaption>
+        </figure>
+        <h4>Typestate enforcement and DAG checks</h4>
+        <p>
+          Rust’s type system ensures an unverified graph cannot be replayed by mistake: ending capture returns a raw handle
+          with no <code>launch</code> method. Coral only converts it into a launchable handle after querying the captured
+          graph back from the GPU runtime and passing two checks:
+        </p>
+        <ul>
+          <li><strong>Node check:</strong> every captured GPU node matches the expected kernel and arguments from the host log (for opaque vendor library calls, it checks node types and workspace buffers).</li>
+          <li><strong>Order check:</strong> every pair of launches that access the same buffer (write-read or write-write) is separated by a dependency path.</li>
+        </ul>
+        <div class="panel">
+          <div class="panel-hdr">
+            <span class="panel-title">Checking a captured GPU graph before replay</span>
+            <span class="panel-sub">once at startup &bull; single-syscall replay</span>
+          </div>
+          <div class="scroll-hint">Swipe to scroll &rarr;</div>
+          <div class="svg-wrap">
+          <svg viewBox="0 0 692 92" width="100%" height="92" role="img" aria-label="Four-stage Rust typestate lifecycle for captured launch graphs">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-muted)" />
+              </marker>
+              <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-success)" />
+              </marker>
+            </defs>
+            <rect x="2" y="6" width="136" height="48" rx="7" fill="var(--c-chart-1)" opacity="0.16" stroke="var(--c-chart-1)" stroke-width="1.2" />
+            <text x="70" y="25" fill="var(--c-fg)" font-size="11.5" font-weight="700" text-anchor="middle">1. Record</text>
+            <text x="70" y="41" fill="var(--c-muted)" font-size="9.5" text-anchor="middle">recorded calls</text>
+
+            <line x1="138" y1="30" x2="168" y2="30" stroke="var(--c-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+
+            <rect x="172" y="6" width="150" height="48" rx="7" fill="var(--c-warning)" opacity="0.15" stroke="var(--c-warning)" stroke-width="1.2" />
+            <text x="247" y="25" fill="var(--c-fg)" font-size="11" font-weight="700" text-anchor="middle">Unchecked graph</text>
+            <text x="247" y="41" fill="var(--c-muted)" font-size="9.5" text-anchor="middle">raw driver handle</text>
+            <rect x="182" y="62" width="130" height="22" rx="11" fill="var(--c-destructive)" opacity="0.15" stroke="var(--c-destructive)" stroke-width="1" />
+            <text x="247" y="76.5" fill="var(--c-destructive)" font-size="9.5" font-weight="700" text-anchor="middle">&#x2715; cannot launch</text>
+
+            <line x1="322" y1="30" x2="360" y2="30" stroke="var(--c-muted)" stroke-width="1.5" marker-end="url(#arr)" />
+
+            <rect x="364" y="6" width="146" height="48" rx="7" fill="var(--c-chart-4)" opacity="0.18" stroke="var(--c-chart-4)" stroke-width="1.2" />
+            <text x="437" y="25" fill="var(--c-fg)" font-size="11" font-weight="700" text-anchor="middle">2. Inspect</text>
+            <text x="437" y="41" fill="var(--c-muted)" font-size="9.5" text-anchor="middle">nodes + edges</text>
+            <rect x="382" y="62" width="110" height="22" rx="11" fill="none" stroke="var(--c-border)" stroke-width="1" />
+            <text x="437" y="76.5" fill="var(--c-muted)" font-size="9.5" text-anchor="middle">diff &rarr; refuse</text>
+
+            <line x1="510" y1="30" x2="542" y2="30" stroke="var(--c-success)" stroke-width="1.7" marker-end="url(#arr-g)" />
+
+            <rect x="546" y="6" width="144" height="48" rx="7" fill="var(--c-success)" opacity="0.16" stroke="var(--c-success)" stroke-width="1.4" />
+            <text x="618" y="25" fill="var(--c-fg)" font-size="11" font-weight="700" text-anchor="middle">Verified graph</text>
+            <text x="618" y="41" fill="var(--c-muted)" font-size="9.5" text-anchor="middle">verified handle</text>
+            <rect x="556" y="62" width="124" height="22" rx="11" fill="var(--c-success)" opacity="0.16" stroke="var(--c-success)" stroke-width="1" />
+            <text x="618" y="76.5" fill="var(--c-success)" font-size="9.5" font-weight="700" text-anchor="middle">&#x2713; launchable</text>
+          </svg>
+
+          <svg viewBox="0 0 692 126" width="100%" height="126" role="img" aria-label="Matching host calls to driver DAG nodes and checking edges">
+            <defs>
+              <marker id="e-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-chart-2)" />
+              </marker>
+              <marker id="map-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-muted)" />
+              </marker>
+            </defs>
+            <text x="2" y="27" fill="var(--c-muted)" font-size="10" font-weight="700">HOST LOG</text>
+            <text x="2" y="103" fill="var(--c-muted)" font-size="10" font-weight="700">GPU DAG</text>
+
+            <rect x="82" y="6" width="192" height="34" rx="6" fill="var(--c-chart-1)" opacity="0.18" stroke="var(--c-chart-1)" stroke-width="1.2" />
+            <text x="178" y="27" fill="var(--c-fg)" font-size="10.5" font-weight="600" text-anchor="middle" class="mono">Call 0 &middot; write A</text>
+
+            <rect x="282" y="6" width="84" height="34" rx="6" fill="none" stroke="var(--c-border)" stroke-dasharray="3 2" />
+            <text x="324" y="27" fill="var(--c-muted)" font-size="10" text-anchor="middle" class="mono">Call 1 &middot; no-op</text>
+
+            <rect x="374" y="6" width="194" height="34" rx="6" fill="var(--c-chart-4)" opacity="0.18" stroke="var(--c-chart-4)" stroke-width="1.2" />
+            <text x="471" y="27" fill="var(--c-fg)" font-size="10.5" font-weight="600" text-anchor="middle" class="mono">Call 2 &middot; A &rarr; B</text>
+
+            <rect x="576" y="6" width="114" height="34" rx="6" fill="var(--c-chart-2)" opacity="0.18" stroke="var(--c-chart-2)" stroke-width="1.2" />
+            <text x="633" y="27" fill="var(--c-fg)" font-size="10.5" font-weight="600" text-anchor="middle" class="mono">Call 3 &middot; read B</text>
+
+            <line x1="128" y1="40" x2="128" y2="76" stroke="var(--c-muted)" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#map-arr)" />
+            <line x1="234" y1="40" x2="234" y2="76" stroke="var(--c-muted)" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#map-arr)" />
+            <line x1="418" y1="40" x2="418" y2="76" stroke="var(--c-muted)" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#map-arr)" />
+            <line x1="524" y1="40" x2="524" y2="76" stroke="var(--c-muted)" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#map-arr)" />
+            <line x1="636" y1="40" x2="636" y2="76" stroke="var(--c-muted)" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#map-arr)" />
+
+            <rect x="82" y="80" width="90" height="38" rx="6" fill="var(--c-chart-1)" opacity="0.24" stroke="var(--c-chart-1)" stroke-width="1.4" />
+            <text x="127" y="103" fill="var(--c-fg)" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">Node 0 &#x2713;</text>
+
+            <line x1="172" y1="99" x2="186" y2="99" stroke="var(--c-chart-2)" stroke-width="1.8" marker-end="url(#e-arr)" />
+
+            <rect x="190" y="80" width="90" height="38" rx="6" fill="var(--c-chart-1)" opacity="0.24" stroke="var(--c-chart-1)" stroke-width="1.4" />
+            <text x="235" y="103" fill="var(--c-fg)" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">Node 1 &#x2713;</text>
+
+            <line x1="280" y1="99" x2="368" y2="99" stroke="var(--c-chart-2)" stroke-width="1.8" marker-end="url(#e-arr)" />
+            <text x="324" y="91" fill="var(--c-chart-2)" font-size="8.5" font-weight="700" text-anchor="middle" class="mono">sync A</text>
+
+            <rect x="374" y="80" width="90" height="38" rx="6" fill="var(--c-chart-4)" opacity="0.24" stroke="var(--c-chart-4)" stroke-width="1.4" />
+            <text x="419" y="103" fill="var(--c-fg)" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">Node 2 &#x2713;</text>
+
+            <line x1="464" y1="99" x2="476" y2="99" stroke="var(--c-chart-2)" stroke-width="1.8" marker-end="url(#e-arr)" />
+
+            <rect x="480" y="80" width="90" height="38" rx="6" fill="var(--c-chart-4)" opacity="0.24" stroke="var(--c-chart-4)" stroke-width="1.4" />
+            <text x="525" y="103" fill="var(--c-fg)" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">Node 3 &#x2713;</text>
+
+            <line x1="570" y1="99" x2="588" y2="99" stroke="var(--c-chart-2)" stroke-width="1.8" marker-end="url(#e-arr)" />
+
+            <rect x="592" y="80" width="98" height="38" rx="6" fill="var(--c-chart-2)" opacity="0.22" stroke="var(--c-chart-2)" stroke-width="1.4" />
+            <text x="641" y="103" fill="var(--c-fg)" font-size="10.5" font-weight="700" text-anchor="middle" class="mono">Node 4 &#x2713;</text>
+          </svg>
+          </div>
+        </div>
+        <h4>What this caught in cuBLASLt</h4>
+        <p>
+          Inspecting driver dependency edges caught 30 split-K matrix-multiply picks inside NVIDIA’s cuBLASLt silently emitting
+          internal PDL edges that overlap producer and consumer kernels. With the early-read check described above, Coral keeps
+          safe PDL overlaps and refuses only unchecked races. Graph inspection proves what the driver reported. Faithful replay
+          remains a trusted driver assumption, checked empirically on hardware by comparing captured-graph replay against
+          single-launch execution.
+        </p>
+      </div>
+    </details>
+
+    <h3 id="runtime-memory">3.4 Runtime Memory Management</h3>
+    <p>
+      Startup checks fix weights and launches before the first request arrives, but live serving continuously reuses GPU and
+      CPU memory across dynamic batches, paged KV caches, prefix sharing, sliding-window eviction, and speculative rollbacks.
+      Keeping that memory correct requires three guarantees together:
+    </p>
+    <ul>
+      <li><strong>Memory safety:</strong> no use-after-free and no overwriting a buffer while an in-flight launch or live request reads it.</li>
+      <li><strong>Request isolation:</strong> no cross-request data leaks through stale page tables or reused buffers.</li>
+      <li><strong>Semantic refinement:</strong> every live KV entry, recurrent state, offloaded page, and rolled-back checkpoint holds the value produced by its owning request’s history.</li>
+    </ul>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Runtime Memory Ownership</span>
+      </div>
+      <div class="mem-grid" role="img" aria-label="Three-layer runtime memory diagram showing concurrent Compute Stream, Copy Stream, and untrusted Scheduler operating over ownership-tracked buffers backed by GPU HBM and CPU RAM">
+        <!-- Col 1: Exclusive write -->
+        <div class="mem-col">
+          <div class="mem-col-hdr">
+            <div class="mem-col-titles">
+              <span class="mem-col-kicker">Example 1</span>
+              <span class="mem-col-title">Exclusive write</span>
+            </div>
+            <span class="mem-badge ok">&#x2713; Allowed</span>
+          </div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Stream</span>
+            <div class="mem-actors single">
+              <div class="mem-actor compute">
+                <span class="ma-stream">Compute Stream</span>
+                <span class="ma-name">Req A &middot; Decode</span>
+                <span class="ma-op">Exclusive write</span>
+              </div>
+            </div>
+          </div>
+          <div class="mem-arr ok">&darr;</div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Buffer</span>
+            <div class="mem-buf ok">
+              <span class="mb-name">Page 1 &middot; Req A KV</span>
+              <span class="mb-rule">&#x2713; Sole writer</span>
+            </div>
+          </div>
+          <div class="mem-arr">&darr;</div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Backing</span>
+            <div class="mem-back">
+              <span class="mk-loc">GPU HBM</span>
+              <span class="mk-sub">Active decode page</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Col 2: Shared read + concurrent offload -->
+        <div class="mem-col">
+          <div class="mem-col-hdr">
+            <div class="mem-col-titles">
+              <span class="mem-col-kicker">Example 2</span>
+              <span class="mem-col-title">Concurrent offload</span>
+            </div>
+            <span class="mem-badge ok">&#x2713; Allowed</span>
+          </div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Streams</span>
+            <div class="mem-actors">
+              <div class="mem-actor compute">
+                <span class="ma-stream">Compute</span>
+                <span class="ma-name">Req B</span>
+                <span class="ma-op">Reads</span>
+              </div>
+              <div class="mem-actor copy">
+                <span class="ma-stream">Copy</span>
+                <span class="ma-name">Offload</span>
+                <span class="ma-op">Reads</span>
+              </div>
+            </div>
+          </div>
+          <div class="mem-arr ok">&darr; &nbsp; &darr;</div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Buffer</span>
+            <div class="mem-buf ok">
+              <span class="mb-name">Page 0 &middot; Prefix KV</span>
+              <span class="mb-rule">&#x2713; 2 readers (read-only)</span>
+            </div>
+          </div>
+          <div class="mem-arr">&darr;</div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Backing</span>
+            <div class="mem-back">
+              <span class="mk-loc">GPU HBM &rarr; CPU RAM</span>
+              <span class="mk-sub">Concurrent offload</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Col 3: Restore vs. blocked eviction -->
+        <div class="mem-col">
+          <div class="mem-col-hdr">
+            <div class="mem-col-titles">
+              <span class="mem-col-kicker">Example 3</span>
+              <span class="mem-col-title">Blocked eviction</span>
+            </div>
+            <span class="mem-badge err">&#x2715; Blocked</span>
+          </div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Streams</span>
+            <div class="mem-actors">
+              <div class="mem-actor copy">
+                <span class="ma-stream">Copy</span>
+                <span class="ma-name">Restore</span>
+                <span class="ma-op">Writes</span>
+              </div>
+              <div class="mem-actor sched">
+                <span class="ma-stream">Scheduler</span>
+                <span class="ma-name">Evict?</span>
+                <span class="ma-op">Reclaim</span>
+              </div>
+            </div>
+          </div>
+          <div class="mem-arr"><span style="color:var(--c-success)">&darr;</span> &nbsp; <span style="color:var(--c-destructive)">&darr;</span></div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Buffer</span>
+            <div class="mem-buf err">
+              <span class="mb-name">Page 2 &middot; Restoring</span>
+              <span class="mb-rule">&#x2715; Reclaim blocked</span>
+            </div>
+          </div>
+          <div class="mem-arr">&darr;</div>
+          <div class="mem-row">
+            <span class="mem-layer-lbl">Backing</span>
+            <div class="mem-back">
+              <span class="mk-loc">CPU RAM &rarr; GPU HBM</span>
+              <span class="mk-sub">Usable once copy ends</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="panel-note">
+        Compute and copy streams overlap safely over ownership-tracked buffers: Req A writes Page 1 exclusively,
+        Req B and DMA offload read Page 0 concurrently, and the untrusted scheduler cannot reclaim Page 2 until
+        the in-flight restore completes.
+      </p>
+      <div class="bug-diff">
+        <div class="bug-diff-hdr">
+          <span>Illustrative bug (Python): reclaiming Page 2 while DMA restore is in flight</span>
+          <span class="bug-diff-tag">Blocked at runtime</span>
+        </div>
+        <pre><code>def restore_and_evict(copy_stream, kv_pool, page_2):
+    copy_stream.restore_async(cpu_backup, page_2)
+<span class="dl-del">-   kv_pool.reclaim(page_2)            # race: scheduler reuses page_2 mid-transfer</span><span class="dl-add">+   copy_stream.wait_complete(page_2)  # transfer completes before ownership returns</span><span class="dl-add">+   kv_pool.reclaim(page_2)</span></code></pre>
+      </div>
+    </div>
+
+    <p>
+      Memory bounds alone cannot catch cross-request leaks or corrupted rollbacks, because a stale page-table entry or
+      overwritten recurrent buffer still points to valid in-bounds GPU memory. Coral solves these properties by separating
+      logical history (which request and model step produced a value) from physical storage (which GPU page, recurrent buffer,
+      or CPU host page holds it). Shared prefixes, rollback checkpoints, and queued GPU launches hold compile-time read shares
+      over their buffers (erased in the compiled binary, with zero runtime reference counting), so a buffer can only be
+      reclaimed or overwritten once every reader finishes. Meanwhile, the runtime’s semantic invariant guarantees that every
+      live buffer holds the logical value prescribed by the reference model.
+    </p>
+
+    <details class="fv-box">
+      <summary>
+        <span class="fv-sum-left">Proving memory ownership</span>
+        <span class="fv-chev"></span>
+      </summary>
+      <div class="fv-body">
+        <h4>Why Rust’s borrow checker is not enough</h4>
+        <p>
+          Rust’s borrow checker protects CPU memory, but it stops at FFI. Once the host passes a raw GPU pointer to a CUDA or
+          HIP stream, the launch call returns immediately while the GPU keeps reading or writing that buffer asynchronously.
+          Nothing in plain Rust stops the host from recycling a KV page or staging buffer while a queued kernel or DMA copy
+          still touches it.
+        </p>
+        <h4>Ghost permissions across asynchronous GPU streams</h4>
+        <p>
+          Coral closes that gap with Verus proof-only linear permissions that are erased before code generation,
+          adding zero runtime reference counting. Every GPU page, recurrent state unit, staging buffer, and CPU host-cache slot
+          carries a ghost permission in one of four states: exclusive scratch, exclusive mutable state, frozen read-only state,
+          or split read shares. Each live slot is also tied to a logical value identity (a request step and model operation), so
+          moving a page between GPU HBM and CPU RAM changes its physical address without changing which request history it
+          represents.
+        </p>
+        <p>
+          When the verified runtime submits a batch or DMA copy, it moves the required buffer permissions into that in-flight
+          execution record. While the work is queued on the GPU, no other launch, offload, or eviction can reclaim or write
+          those slots. Only after the host observes the GPU completion event on every participating rank do the permissions
+          return to the allocator pool. Combined with per-layer dependency windows, this mechanism handles four hard concurrency
+          cases in live serving:
+        </p>
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+          <defs>
+            <marker id="m3-mut" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-muted)" />
+            </marker>
+            <marker id="m3-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-success)" />
+            </marker>
+            <marker id="m3-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--c-destructive)" />
+            </marker>
+          </defs>
+        </svg>
+        <div class="grid2">
+          <div class="mini-card">
+            <h4>Async CPU/GPU pipelining</h4>
+            <svg class="scen-svg" viewBox="0 0 300 90" role="img" aria-label="Timeline with time going left to right: while GPU runs Batch N reading Buffer A, Host queues Batch N+1 into Buffer B because Buffer A is locked; once Batch N finishes, GPU runs Batch N+1 and Buffer A unlocks">
+              <text x="296" y="10" fill="var(--c-muted)" font-size="8" text-anchor="end" class="mono">time &rarr;</text>
+              <line x1="4" y1="51" x2="296" y2="51" stroke="var(--c-border)" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="180" y1="14" x2="180" y2="86" stroke="var(--c-border)" stroke-width="1" stroke-dasharray="2 2" />
+              <text x="4" y="35" fill="var(--c-muted)" font-size="8.8" font-weight="700" class="mono">Host</text>
+              <text x="4" y="73" fill="var(--c-muted)" font-size="8.8" font-weight="700" class="mono">GPU</text>
+              <rect x="38" y="16" width="136" height="30" rx="5" fill="var(--c-success)" opacity="0.12" stroke="var(--c-success)" stroke-width="1.1" />
+              <text x="106" y="29" fill="var(--c-success)" font-size="8.5" font-weight="700" text-anchor="middle">Queue N+1 &rarr; Buf B</text>
+              <text x="106" y="41" fill="var(--c-destructive)" font-size="7.8" font-weight="600" text-anchor="middle">&#x2715; Buf A locked</text>
+              <rect x="186" y="16" width="110" height="30" rx="5" fill="var(--c-card)" stroke="var(--c-success)" stroke-width="1.1" />
+              <text x="241" y="34" fill="var(--c-success)" font-size="8.5" font-weight="700" text-anchor="middle">&#x2713; Buf A unlocked</text>
+              <rect x="38" y="56" width="136" height="28" rx="5" fill="var(--c-chart-1)" opacity="0.13" stroke="var(--c-chart-1)" stroke-width="1.1" />
+              <text x="106" y="73" fill="var(--c-fg)" font-size="8.5" font-weight="700" text-anchor="middle">Batch N (reads Buf A)</text>
+              <rect x="186" y="56" width="110" height="28" rx="5" fill="var(--c-success)" opacity="0.10" stroke="var(--c-success)" stroke-width="1.1" />
+              <text x="241" y="73" fill="var(--c-fg)" font-size="8.5" font-weight="700" text-anchor="middle">Batch N+1 (Buf B)</text>
+            </svg>
+            <p>
+              The host prepares batch <em>N</em>+1 while batch <em>N</em> is still running on the GPU. Completion tracking keeps
+              batch <em>N</em>’s staging and scratch buffers locked until the GPU finishes, so batch <em>N</em>+1 uses a separate
+              buffer and every token matches its own batch.
+            </p>
+          </div>
+
+          <div class="mini-card">
+            <h4>Offloading hybrid attention layers</h4>
+            <svg class="scen-svg" viewBox="0 0 300 90" role="img" aria-label="Data flow from GPU to CPU RAM to Restore: full-attention and sliding-window KV pages carry separate source tags in CPU RAM so restores cannot mix them up">
+              <text x="46" y="10" fill="var(--c-muted)" font-size="8" text-anchor="middle" class="mono">GPU</text>
+              <text x="152" y="10" fill="var(--c-muted)" font-size="8" text-anchor="middle" class="mono">CPU RAM</text>
+              <text x="257" y="10" fill="var(--c-muted)" font-size="8" text-anchor="middle" class="mono">Restore</text>
+
+              <rect x="4" y="16" width="84" height="28" rx="5" fill="var(--c-chart-1)" opacity="0.13" stroke="var(--c-chart-1)" stroke-width="1.1" />
+              <text x="46" y="33" fill="var(--c-fg)" font-size="8.8" font-weight="700" text-anchor="middle">Full-Attn KV</text>
+              <line x1="88" y1="30" x2="104" y2="30" stroke="var(--c-muted)" stroke-width="1.2" marker-end="url(#m3-mut)" />
+              <rect x="108" y="16" width="88" height="28" rx="5" fill="var(--c-card)" stroke="var(--c-border)" stroke-width="1.1" />
+              <text x="152" y="33" fill="var(--c-fg)" font-size="8.5" font-weight="700" text-anchor="middle" class="mono">CPU [Full]</text>
+              <line x1="196" y1="30" x2="214" y2="30" stroke="var(--c-success)" stroke-width="1.3" marker-end="url(#m3-ok)" />
+              <rect x="218" y="16" width="78" height="28" rx="5" fill="var(--c-success)" opacity="0.13" stroke="var(--c-success)" stroke-width="1.1" />
+              <text x="257" y="33" fill="var(--c-success)" font-size="8.8" font-weight="700" text-anchor="middle">&#x2713; Full-Attn</text>
+
+              <rect x="4" y="54" width="84" height="28" rx="5" fill="var(--c-chart-4)" opacity="0.13" stroke="var(--c-chart-4)" stroke-width="1.1" />
+              <text x="46" y="71" fill="var(--c-fg)" font-size="8.8" font-weight="700" text-anchor="middle">Window KV</text>
+              <line x1="88" y1="68" x2="104" y2="68" stroke="var(--c-muted)" stroke-width="1.2" marker-end="url(#m3-mut)" />
+              <rect x="108" y="54" width="88" height="28" rx="5" fill="var(--c-card)" stroke="var(--c-border)" stroke-width="1.1" />
+              <text x="152" y="71" fill="var(--c-fg)" font-size="8.5" font-weight="700" text-anchor="middle" class="mono">CPU [Window]</text>
+              <line x1="196" y1="68" x2="214" y2="68" stroke="var(--c-destructive)" stroke-width="1.3" stroke-dasharray="3 2" marker-end="url(#m3-err)" />
+              <rect x="218" y="54" width="78" height="28" rx="5" fill="var(--c-destructive)" opacity="0.10" stroke="var(--c-destructive)" stroke-width="1.1" stroke-dasharray="3 2" />
+              <text x="257" y="71" fill="var(--c-destructive)" font-size="8.8" font-weight="700" text-anchor="middle">&#x2715; Not Full</text>
+            </svg>
+            <p>
+              Hybrid models keep separate caches for full-attention and sliding-window layers, even though both cover the same
+              token positions. Each offloaded CPU page tags its source cache, so a restore can never load a window page into a
+              full-attention layer.
+            </p>
+          </div>
+
+          <div class="mini-card">
+            <h4>Speculative rollback on recurrent state</h4>
+            <svg class="scen-svg" viewBox="0 0 300 94" role="img" aria-label="Draft 1 stays read-only in State A while Draft 2 writes to separate scratch State B so rejecting Draft 2 rolls back cleanly">
+              <text x="150" y="10" fill="var(--c-success)" font-size="8.2" font-weight="700" text-anchor="middle" class="mono">Rollback</text>
+              <path d="M 228 30 C 228 14, 72 14, 72 28" fill="none" stroke="var(--c-success)" stroke-width="1.3" marker-end="url(#m3-ok)" />
+              <rect x="8" y="30" width="128" height="24" rx="5" fill="var(--c-success)" opacity="0.14" stroke="var(--c-success)" stroke-width="1.1" />
+              <text x="72" y="45" fill="var(--c-success)" font-size="8.8" font-weight="700" text-anchor="middle">Draft 1 &#x2713; Accepted</text>
+              <rect x="164" y="30" width="128" height="24" rx="5" fill="var(--c-destructive)" opacity="0.10" stroke="var(--c-destructive)" stroke-width="1.1" stroke-dasharray="3 2" />
+              <text x="228" y="45" fill="var(--c-destructive)" font-size="8.8" font-weight="700" text-anchor="middle">Draft 2 &#x2715; Rejected</text>
+              <line x1="72" y1="54" x2="72" y2="65" stroke="var(--c-success)" stroke-width="1.2" marker-end="url(#m3-ok)" />
+              <line x1="228" y1="54" x2="228" y2="65" stroke="var(--c-muted)" stroke-width="1.2" marker-end="url(#m3-mut)" />
+              <rect x="8" y="68" width="128" height="24" rx="5" fill="var(--c-card)" stroke="var(--c-success)" stroke-width="1.1" />
+              <text x="72" y="83" fill="var(--c-fg)" font-size="8.5" font-weight="700" text-anchor="middle">State A &middot; Read-only</text>
+              <rect x="164" y="68" width="128" height="24" rx="5" fill="var(--c-card)" stroke="var(--c-border)" stroke-width="1.1" stroke-dasharray="3 2" />
+              <text x="228" y="83" fill="var(--c-muted)" font-size="8.5" font-weight="700" text-anchor="middle">State B &middot; Scratch (freed)</text>
+            </svg>
+            <p>
+              In recurrent models, a speculative draft cannot overwrite the previous token’s state in place. Coral keeps the
+              accepted checkpoint read-only and writes Draft 2 to separate scratch memory, so rejecting Draft 2 rolls back to an
+              untouched state.
+            </p>
+          </div>
+
+          <div class="mini-card">
+            <h4>Mid-generation preemption</h4>
+            <svg class="scen-svg" viewBox="0 0 300 84" role="img" aria-label="Run 1 pauses and frees GPU memory after emitting t1 and t2; Run 2 replays Prompt plus t1 and t2 silently and emits only t3">
+              <rect x="4" y="6" width="122" height="72" rx="6" fill="var(--c-chart-1)" opacity="0.06" stroke="var(--c-chart-1)" stroke-width="1.1" />
+              <text x="12" y="20" fill="var(--c-chart-1)" font-size="8.5" font-weight="700">Run 1</text>
+              <rect x="12" y="27" width="106" height="24" rx="4" fill="var(--c-card)" stroke="var(--c-chart-1)" stroke-width="1" />
+              <text x="65" y="42" fill="var(--c-fg)" font-size="8.5" font-weight="700" text-anchor="middle">Prompt + t1, t2</text>
+              <text x="65" y="67" fill="var(--c-muted)" font-size="8" text-anchor="middle">Paused &middot; GPU freed</text>
+
+              <line x1="126" y1="42" x2="144" y2="42" stroke="var(--c-muted)" stroke-width="1.2" marker-end="url(#m3-mut)" />
+
+              <rect x="148" y="6" width="148" height="72" rx="6" fill="var(--c-success)" opacity="0.06" stroke="var(--c-success)" stroke-width="1.1" />
+              <text x="156" y="20" fill="var(--c-success)" font-size="8.5" font-weight="700">Run 2 &middot; Resumed</text>
+              <rect x="156" y="27" width="84" height="24" rx="4" fill="var(--c-card)" stroke="var(--c-border)" stroke-width="1" stroke-dasharray="3 2" />
+              <text x="198" y="42" fill="var(--c-muted)" font-size="8.2" font-weight="700" text-anchor="middle">Prompt+t1,t2</text>
+              <text x="198" y="67" fill="var(--c-muted)" font-size="8" text-anchor="middle">Replayed (muted)</text>
+              <rect x="246" y="27" width="42" height="24" rx="4" fill="var(--c-success)" opacity="0.16" stroke="var(--c-success)" stroke-width="1.1" />
+              <text x="267" y="42" fill="var(--c-success)" font-size="8.8" font-weight="700" text-anchor="middle">t3 &#x2713;</text>
+              <text x="267" y="67" fill="var(--c-success)" font-size="8" font-weight="700" text-anchor="middle">Emitted</text>
+            </svg>
+            <p>
+              Under memory pressure, the scheduler can pause a request and free its GPU pages (unless an output token is still in
+              flight). On resume, Coral replays the prompt plus its own recorded tokens (ignoring untrusted scheduler state) and
+              emits only the new tokens.
+            </p>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <h3 id="scheduling">3.5 Scheduling Policies</h3>
+    <p>
+      Even with verified plans, launches, and memory invariants, a live server still needs a scheduling policy to choose
+      batches, preempt or evict pages, and accept or roll back speculative drafts. Because the specification and refinement
+      layers above cover entire classes of legal executions (rather than one fixed schedule), a verified runtime boundary can
+      check each scheduling decision on the fly with low overhead. That lets teams keep the scheduling policy in plain Rust
+      and evolve batching, prefix-reuse, and speculative heuristics freely without touching any proof, while still guaranteeing
+      base safety for every emitted token. When a deployment also wants scheduling-level guarantees such as bounded starvation
+      or fairness (Section 2), Coral supports writing and proving a verified scheduler directly in Verus.
+    </p>
+
+    <div class="bug-diff">
+      <div class="bug-diff-hdr">
+        <span>Illustrative bug (Python): reusing a partially matched prefix-cache page</span>
+        <span class="bug-diff-tag">Blocked at runtime</span>
+      </div>
+      <pre><code>def attach_prefix_pages(req, match_len, cached_pages):
+<span class="dl-del">-   num_pages = ceil(match_len / PAGE_SIZE)   # tail page holds another request's tokens</span><span class="dl-add">+   num_pages = match_len // PAGE_SIZE        # only full pages matching req's token history</span>
+    req.page_table[:num_pages] = cached_pages[:num_pages]</code></pre>
+      <div class="bug-diff-foot">
+        Even if an unverified scheduler proposes a cached page whose tail tokens belong to another request, Coral’s verified
+        runtime boundary checks logical token history before attaching it and blocks the leak.
+      </div>
+    </div>
+
+    <details class="fv-box">
+      <summary>
+        <span class="fv-sum-left">Inside the scheduler boundary</span>
+        <span class="fv-chev"></span>
+      </summary>
+      <div class="fv-body">
+        <p>
+          In Coral, the serving loop and batch scheduler can be plain, unverified Rust. They never hold raw GPU pointers, page
+          tables, or client output streams, and no call into the verified runtime requires a proof precondition, so unverified
+          callers cannot break an internal invariant.
+        </p>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Scheduler proposal</th>
+                <th>Verified runtime check</th>
+                <th>If invalid</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Attach prefix pages</strong></td>
+                <td>Every page matches the request’s logical token history</td>
+                <td>Refused, forcing prefix recomputation</td>
+              </tr>
+              <tr>
+                <td><strong>Evict or offload a slot</strong></td>
+                <td>No live request or in-flight GPU/DMA work holds the slot</td>
+                <td>Refused until completion events arrive</td>
+              </tr>
+              <tr>
+                <td><strong>Admit or advance a batch</strong></td>
+                <td>Vocabulary, context length, <code>max_tokens</code>, and step widths fit</td>
+                <td>Request rejected or held back</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Each check is an O(batch + attached pages) lookup over host integer metadata, taking microseconds beside millisecond
+          GPU steps. A buggy scheduler can hurt throughput, but it can never emit a wrong token or leak another request’s state.
+        </p>
+      </div>
+    </details>
+  </section>
+
+  <!-- SECTION 4: IMPLEMENTATION -->
+  <section id="implementation">
+    <h2>4. Implementation</h2>
+    <p>
+      Coral is written in Rust and verified with Verus, shipping today with AMD (ROCm/HIP, RCCL) and NVIDIA (CUDA, NCCL)
+      backends over production kernel libraries such as cuBLASLt and FlashAttention-3. To the best of our knowledge, Coral is
+      the largest open-source Verus codebase to date, spanning over 1.1M raw lines of non-test, non-tool serving code. To keep
+      proof times fast at this scale, the workspace enforces strict build-time dependency layers so verification stays local
+      to the modified package and runs on CPU-only machines without GPUs.
+    </p>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Codebase breakdown (Verus <code>line_count</code>, non-test code)</span>
+        <span class="pending-pill">PRELIMINARY &middot; PENDING FINAL COUNT</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl-wide">
+          <thead>
+            <tr>
+              <th>Layer</th>
+              <th>Exec</th>
+              <th>Spec</th>
+              <th>Proof</th>
+              <th>(Spec + Proof) / Exec</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Verification core &amp; specs</strong></td>
+              <td><code>2.8k</code></td>
+              <td><code>28.1k</code></td>
+              <td><code>26.1k</code></td>
+              <td><code>19.6&times;</code></td>
+            </tr>
+            <tr>
+              <td><strong>Startup validator &amp; proofs</strong></td>
+              <td><code>38.8k</code></td>
+              <td><code>41.6k</code></td>
+              <td><code>49.2k</code></td>
+              <td><code>2.3&times;</code></td>
+            </tr>
+            <tr>
+              <td><strong>Verified runtime &amp; plugins</strong></td>
+              <td><code>125.9k</code></td>
+              <td><code>152.5k</code></td>
+              <td><code>176.9k</code></td>
+              <td><code>2.6&times;</code></td>
+            </tr>
+            <tr>
+              <td><strong>Untrusted shell &amp; policies</strong></td>
+              <td><code>29.0k</code></td>
+              <td><code>0</code></td>
+              <td><code>0</code></td>
+              <td><code>-</code></td>
+            </tr>
+            <tr>
+              <td><strong>Trusted plumbing (TCB)</strong></td>
+              <td><code>18.0k</code></td>
+              <td><code>0</code></td>
+              <td><code>0</code></td>
+              <td><code>-</code></td>
+            </tr>
+            <tr>
+              <td><strong>Total serving codebase</strong></td>
+              <td><strong><code>214.4k</code></strong></td>
+              <td><strong><code>222.1k</code></strong></td>
+              <td><strong><code>252.2k</code></strong></td>
+              <td><strong><code>2.2&times;</code></strong> (<code>2.8&times;</code> verified)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="panel-note">
+        Counted with Verus’s <code>line_count</code> tool, which excludes comments, blank and delimiter-only lines, tests, and dev tools.
+      </p>
+    </div>
+
+    <p>
+      To build and maintain a Rust verification project at this scale, we built and open-sourced three checking tools:
+      mutation testing for Verus (<a href="https://github.com/uw-syfi/verus-mutants">verus-mutants</a>), crate- and
+      module-level dependency enforcement (<a href="https://github.com/uw-syfi/cargo-strata">cargo-strata</a>), and a SQL-
+      and Rust-rule linter over Verus IR (<a href="https://github.com/uw-syfi/verus-lint">verus-lint</a>). Both engineers and
+      coding agents continually add rules to these checks as the codebase evolves, statically enforcing best practices and
+      preventing anti-patterns from recurring.
+    </p>
+
+    <h3 id="tcb">4.1 Trusted Computing Base</h3>
+    <p>
+      Coral verifies every piece of host logic that shapes a request’s computation or output (rewrite and plan validation,
+      memory ownership, KV page tables, launch ordering, decoding, and delivery queues). Only external components outside the
+      host proof and thin, stateless wrappers around them remain in the trusted computing base (TCB):
+    </p>
+    <ul>
+      <li>
+        <strong>External platform and artifacts:</strong> GPU hardware, the host OS, vendor drivers and collective libraries
+        (ROCm/RCCL, CUDA/NCCL), GPU kernel binaries (under their declared byte-frame contracts), pinned model checkpoints and
+        reference graphs, and the Rust/Verus toolchain.
+      </li>
+      <li>
+        <strong>Coral’s thin plumbing:</strong> Stateless, one-call FFI wrappers over GPU driver and OS calls, HTTP
+        framing and request/response serialization, and startup SHA-256 pinning of loaded libraries and weights. Each trusted
+        plumbing boundary is kept small, reviewed against a short interface contract, and covered by recorded-run tests.
+      </li>
+    </ul>
+
+    <h3 id="plugin-ecosystem">4.2 Open Plugin Ecosystem</h3>
+    <p>
+      Coral’s verification core and serving runtime expose open plugin interfaces for models, operators, rewrites, kernels,
+      accelerators, and scheduling policies. External teams can publish independent packages without forking or editing Coral’s
+      core, keeping verification work local to each plugin so core proof time stays constant as new models and devices are added.
+    </p>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Open plugin extension points</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl-plugins">
+          <thead>
+            <tr>
+              <th>Extension point</th>
+              <th>What a plugin brings</th>
+              <th>Verification work</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Models &amp; step rules</strong></td>
+              <td>Reference graph and step rule (autoregressive, MTP, multimodal)</td>
+              <td>Graph + local rule spec</td>
+            </tr>
+            <tr>
+              <td><strong>Operator semantics</strong></td>
+              <td>Custom op, dtype, and output relation (DeltaNet, MLA, FP4/FP8)</td>
+              <td>Local op spec only</td>
+            </tr>
+            <tr>
+              <td><strong>Algebraic rewrites</strong></td>
+              <td>Tensor, expert, or sequence parallelism and fusion laws</td>
+              <td>One local law certificate</td>
+            </tr>
+            <tr>
+              <td><strong>Kernels &amp; plans</strong></td>
+              <td>GPU kernel binary, Rust layout contract, and lowered plan</td>
+              <td>Zero per-kernel proof</td>
+            </tr>
+            <tr>
+              <td><strong>Hardware backends</strong></td>
+              <td>Driver and collectives for a new accelerator or interconnect</td>
+              <td>Backend interface only</td>
+            </tr>
+            <tr>
+              <td><strong>Schedulers &amp; loops</strong></td>
+              <td>Batching, eviction, offload, routing, or HTTP/RPC frontend</td>
+              <td>Runtime-checked (no proof)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <details class="fv-box">
+      <summary>
+        <span class="fv-sum-left">Catalog of built-in plugins</span>
+        <span class="fv-chev"></span>
+      </summary>
+      <div class="fv-body">
+        <p>
+          Coral ships with a standard library of plugins covering five served model families, two GPU families, and common
+          serving optimizations. External packages plug into the same interfaces without modifying Coral’s core.
+        </p>
+        <div class="grid2">
+          <div class="mini-card">
+            <h4>Models</h4>
+            <div class="tag-list">
+              <span class="tag-chip">Llama 3.1 (BF16)</span>
+              <span class="tag-chip">Gemma 3 Text</span>
+              <span class="tag-chip">Gemma 3 Vision (SigLIP)</span>
+              <span class="tag-chip">Qwen 3.6 (DeltaNet + MoE)</span>
+              <span class="tag-chip">DeepSeek-V2-Lite</span>
+              <span class="tag-chip">DeepSeek-V4-Flash</span>
+              <span class="tag-chip">Block diffusion</span>
+            </div>
+          </div>
+
+          <div class="mini-card">
+            <h4>Decode &amp; step rules</h4>
+            <div class="tag-list">
+              <span class="tag-chip">Autoregressive</span>
+              <span class="tag-chip">Multi-token prediction (MTP)</span>
+              <span class="tag-chip">Prompt-lookup draft</span>
+              <span class="tag-chip">Multimodal image patches</span>
+              <span class="tag-chip">Block-step decoding</span>
+            </div>
+          </div>
+
+          <div class="mini-card">
+            <h4>Operators &amp; formats</h4>
+            <div class="tag-list">
+              <span class="tag-chip">Dense linear &amp; norms</span>
+              <span class="tag-chip">Full &amp; sliding-window attn</span>
+              <span class="tag-chip">MLA</span>
+              <span class="tag-chip">Top-k sparse attn</span>
+              <span class="tag-chip">Gated DeltaNet</span>
+              <span class="tag-chip">Routed MoE</span>
+              <span class="tag-chip">RoPE / SiLU / GeLU</span>
+              <span class="tag-chip">Hyper-connections</span>
+              <span class="tag-chip">Greedy &amp; filtered sampling</span>
+              <span class="tag-chip">BF16 / FP16 / FP32</span>
+              <span class="tag-chip">Block-scaled FP8 &amp; FP4</span>
+            </div>
+          </div>
+
+          <div class="mini-card">
+            <h4>Algebraic rewrites</h4>
+            <div class="tag-list">
+              <span class="tag-chip">Column &amp; row tensor parallelism</span>
+              <span class="tag-chip">Quantized MoE expert parallelism</span>
+              <span class="tag-chip">Linear + activation fusion</span>
+              <span class="tag-chip">Norm + residual fusion</span>
+              <span class="tag-chip">Fused all-reduce</span>
+              <span class="tag-chip">MLA &amp; sparse-attn rewrites</span>
+            </div>
+          </div>
+
+          <div class="mini-card">
+            <h4>Kernels &amp; hardware backends</h4>
+            <div class="tag-list">
+              <span class="tag-chip">NVIDIA CUDA + NCCL</span>
+              <span class="tag-chip">AMD ROCm/HIP + RCCL</span>
+              <span class="tag-chip">Captured graphs + PDL</span>
+              <span class="tag-chip">FlashAttention-3</span>
+              <span class="tag-chip">cuBLASLt / rocBLAS</span>
+              <span class="tag-chip">FP8/FP4 grouped MoE</span>
+              <span class="tag-chip">DeltaNet recurrent kernels</span>
+              <span class="tag-chip">CPU reference kernels</span>
+            </div>
+          </div>
+
+          <div class="mini-card">
+            <h4>Schedulers, caches &amp; frontend</h4>
+            <div class="tag-list">
+              <span class="tag-chip">Continuous batching</span>
+              <span class="tag-chip">Prefix-cache eviction</span>
+              <span class="tag-chip">CPU host KV offload</span>
+              <span class="tag-chip">Prompt-lookup &amp; MTP drafters</span>
+              <span class="tag-chip">Recurrent-state indexing</span>
+              <span class="tag-chip">OpenAI-compatible HTTP</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <p>
+      Teams can adopt Coral at three levels of control:
+    </p>
+    <ul>
+      <li><strong>Extend the built-in engine:</strong> plug custom models, kernels, or schedulers straight into Coral’s verified serving engine.</li>
+      <li><strong>Compose a custom engine:</strong> assemble a new serving runtime from Coral’s standard library of verified building blocks (KV stores, prefix caches, ownership runtime).</li>
+      <li><strong>Target the specification directly:</strong> verify a different engine architecture against the same client-facing theorem.</li>
+    </ul>
+  </section>
+
+  <!-- SECTION 5: EVALUATION -->
+  <section id="evaluation">
+    <h2>5. Evaluation</h2>
+    <p>
+      Our evaluation asks whether end-to-end verification can match the performance of a well-tuned production serving engine.
+      We compare verified Coral on <code>main</code> head-to-head against tuned vLLM 0.34.0 on identical pinned hardware,
+      measuring output throughput, per-user output speed, and latency across 1, 3, 8, 12, 24, and 32 concurrent users.
+    </p>
+
+    <h3 id="eval-setup">5.1 Evaluation Setup</h3>
+    <p>
+      We evaluate six targets across AMD MI210 and NVIDIA H100 GPUs covering single- and multi-GPU parallelism, hybrid
+      recurrent and sliding-window state, multimodal inputs, and FP8/FP4 quantized MoE. Our benchmarks use realistic
+      workloads that exercise prefix caching, long contexts, and variable output lengths without length hints:
+    </p>
+    <ul>
+      <li>
+        <strong>Multi-turn coding-agent sessions (5 of 6 targets):</strong> We draw session lengths and tool-call structure
+        from <a href="https://tracelab.cs.washington.edu/">TraceLab</a> and ground prompt text in 100 public OpenHands
+        trajectories from
+        <a href="https://huggingface.co/datasets/nebius/SWE-rebench-openhands-trajectories">SWE-rebench-openhands-trajectories</a>.
+        Real tokens matter because TraceLab omits token text and synthetic tokens skew speculative decoding acceptance rates
+        (467 requests per concurrency level, up to 40,960-token context, heavy multi-turn prefix reuse).
+      </li>
+      <li>
+        <strong>Multimodal reading comprehension (Gemma 3 27B Images):</strong> 192 requests per concurrency level pairing
+        SQuAD 1.1 passages and questions with synthetic images (no shared prefix), testing the vision encoder alongside text
+        decoding.
+      </li>
+    </ul>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Six verified targets across five model families</span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl-targets">
+          <thead>
+            <tr>
+              <th>Target</th>
+              <th>Hardware</th>
+              <th>Key features</th>
+              <th>Workload</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Llama 3.1 8B</strong></td>
+              <td>2&times; MI210</td>
+              <td>BF16 dense, 128K ctx, TP2, prompt-lookup draft</td>
+              <td>Coding agents</td>
+            </tr>
+            <tr>
+              <td><strong>Gemma 3 27B (Text)</strong></td>
+              <td>2&times; MI210</td>
+              <td>BF16, full + 1K sliding-window KV, prefix reuse</td>
+              <td>Coding agents</td>
+            </tr>
+            <tr>
+              <td><strong>Gemma 3 27B (Images)</strong></td>
+              <td>2&times; MI210</td>
+              <td>BF16, SigLIP vision encoder, image-patch steps</td>
+              <td>SQuAD + images</td>
+            </tr>
+            <tr>
+              <td><strong>Qwen 3.6 35B-A3B</strong></td>
+              <td>1&times; H100</td>
+              <td>FP8, 30 DeltaNet + 10 attn, 256-expert MoE, 3-tok MTP</td>
+              <td>Coding agents</td>
+            </tr>
+            <tr>
+              <td><strong>DeepSeek-V2-Lite</strong></td>
+              <td>1&times; H100</td>
+              <td>BF16, 160K ctx, MLA KV cache, MoE, FA-3</td>
+              <td>Coding agents</td>
+            </tr>
+            <tr>
+              <td><strong>DeepSeek-V4-Flash</strong></td>
+              <td>4&times; H100</td>
+              <td>FP8/FP4, 512K ctx, TP/EP4, top-512 sparse KV</td>
+              <td>Coding agents</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h3 id="eval-results">5.2 Results</h3>
+    <p>
+      Across all six verified deployments, Coral matches or outperforms tuned vLLM while passing accuracy checks at every
+      concurrency level. GPU output throughput reaches 1.03&times; to 1.31&times; on H100 (0.98&times; to 1.19&times; on
+      DeepSeek-V2-Lite) and 1.07&times; to 1.64&times; on MI210, with per-user output speed up to 2.16&times;. Two latency
+      caveats remain: Qwen 3.6 FP8 median TTFT trails vLLM at 8 to 32 users without think-time pauses (0.19s to 0.82s vs.
+      0.15s to 0.36s), and Llama 3.1 8B mean TTFT trails at 32 users (6.07s vs. 4.56s).
+    </p>
+
+    <div class="panel">
+      <div class="panel-hdr">
+        <span class="panel-title">Coral vs. vLLM: Pareto frontier (per-user speed vs. GPU throughput)</span>
+      </div>
+      <div class="eval-legend">
+        <div class="eval-legend-items">
+          <span class="eval-legend-item"><span class="eval-swatch-coral"></span>Coral</span>
+          <span class="eval-legend-item"><span class="eval-swatch-vllm"></span>vLLM 0.34.0</span>
+        </div>
+        <span>Hover or tap any point for exact metrics (1, 3, 8, 12, 24, 32 users)</span>
+      </div>
+
+      <div class="eval-group-head">
+        <span class="eval-group-title">NVIDIA H100</span>
+        <div class="eval-nav" data-eval-nav="eval-grid-h100" aria-label="NVIDIA H100 plots navigation"></div>
+      </div>
+      <div class="eval-grid" id="eval-grid-h100"></div>
+
+      <div class="eval-group-head">
+        <span class="eval-group-title">AMD MI210</span>
+        <div class="eval-nav" data-eval-nav="eval-grid-mi210" aria-label="AMD MI210 plots navigation"></div>
+      </div>
+      <div class="eval-grid" id="eval-grid-mi210"></div>
+
+      <p class="eval-note">
+        Each curve plots per-user output speed (log scale, higher is better) against GPU output throughput (higher is better).
+        Curves further up and to the right dominate.
+      </p>
+    </div>
+    <div class="eval-tooltip" id="eval-tooltip"></div>
+  </section>
+
+  <!-- SECTION 6: LOOKING AHEAD -->
+  <section id="future">
+    <h2>6. Looking Ahead</h2>
+    <p>
+      We are actively expanding Coral to support more models and hardware, including Apple Silicon as well as ahead-of-time
+      compiled accelerators such as TPU and Trainium. Beyond broader coverage, Coral’s separation of client specification,
+      verification core, and open plugin interfaces opens three next directions:
+    </p>
+    <ul>
+      <li>
+        <strong>Kernel verification and error analysis:</strong> Integrating external kernel verifiers (such as SentryWard and
+        TensorLean) at Coral’s kernel contract boundary can compose host structural proofs with end-to-end numerical error
+        bounds. Coral’s structured computation graph also acts as a diagnostic tool to localize numerically buggy kernels when
+        outputs drift.
+      </li>
+      <li>
+        <strong>Properties beyond safety:</strong> Section 2 already specifies optional guarantees including tenant-isolated
+        prefix caching, token accounting, batch invariance, and bounded-starvation liveness. An open direction is exploring the
+        design and performance tradeoffs of serving architectures that formally satisfy these stronger constraints.
+      </li>
+      <li>
+        <strong>Autonomous agent optimization:</strong> Pairing Coral with high-fidelity simulators such as
+        <a href="https://syfi.cs.washington.edu/blog/2026-09-24-introducing-servingstudio/">ServingStudio</a> and agentic
+        system-design frameworks such as <a href="https://github.com/uw-syfi/vibesys">VibeSys</a> lets coding agents
+        continuously specialize serving engines for models, hardware, and workloads. Coral supplies a fast, CPU-only
+        correctness verdict on every candidate design.
+      </li>
+    </ul>
+    <p>
+      We believe end-to-end formal verification turns correctness from a testing bottleneck into a foundation for fearless,
+      continuous optimization of LLM serving.
+    </p>
+  </section>
+
+  <section id="citation">
+    <h2>Citation</h2>
+    <p>If you find this work useful, please cite it:</p>
+    <pre><code>@misc{li2026coral,
+  title        = {Coral: The First End-to-End Verified Framework for LLM Serving},
+  author       = {Shihang Li and Keisuke Kamahori and Katie Hu and Thomas Anderson and Baris Kasikci and Simon Peter and Stephanie Wang},
+  year         = {2026},
+  month        = dec,
+  howpublished = {\url{https://syfi.cs.washington.edu/blog/2026-12-30-coral/}}
+}</code></pre>
+  </section>
+
+</div>
+
+<script defer src="{{ site.github.url }}/assets/js/blog/2026-12-30-coral/coral.js"></script>
