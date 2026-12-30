@@ -114,7 +114,7 @@ html, body {
     color: var(--c-fg);
     margin-top: 2px;
   }
-  .post-content .coral-post p { color: var(--c-fg); }
+  .post-content .coral-post p { color: var(--c-fg); text-wrap: pretty; }
   .post-content .coral-post a {
     color: var(--c-info);
     text-decoration: underline;
