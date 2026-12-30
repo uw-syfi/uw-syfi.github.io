@@ -6,8 +6,8 @@ html, body {
 .post-content .coral-post {
   font-family: var(--c-font-sans);
   color: var(--c-fg);
-  font-size: 14.5px;
-  line-height: 1.66;
+  font-size: 16px;
+  line-height: 1.65;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -80,7 +80,7 @@ html, body {
   
   
   .post-content .coral-post .deck {
-    font-size: 15px;
+    font-size: 16.5px;
     line-height: 1.55;
     color: var(--c-muted);
   }
@@ -92,7 +92,7 @@ html, body {
     gap: 12px;
   }
   .post-content .coral-post h2 {
-    font-size: 21px;
+    font-size: 1.4rem;
     line-height: 1.3;
     font-weight: 700;
     letter-spacing: -0.015em;
@@ -101,14 +101,14 @@ html, body {
     border-top: 1px solid var(--c-border);
   }
   .post-content .coral-post h3 {
-    font-size: 16px;
+    font-size: 1.2rem;
     line-height: 1.35;
     font-weight: 700;
     color: var(--c-fg);
     margin-top: 8px;
   }
   .post-content .coral-post h4 {
-    font-size: 14px;
+    font-size: 1.1rem;
     line-height: 1.35;
     font-weight: 700;
     color: var(--c-fg);
@@ -146,7 +146,7 @@ html, body {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-family: var(--c-font-mono);
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.5;
     color: var(--c-fg);
   }
@@ -176,14 +176,14 @@ html, body {
     gap: 8px;
     flex-wrap: wrap;
   }
-  .post-content .coral-post .panel-title { font-size: 13px; font-weight: 700; color: var(--c-fg); }
+  .post-content .coral-post .panel-title { font-size: 14.5px; font-weight: 700; color: var(--c-fg); }
   .post-content .coral-post .panel-sub {
-    font-size: 11px;
+    font-size: 12px;
     font-family: var(--c-font-mono);
     color: var(--c-muted);
   }
   .post-content .coral-post .panel-note {
-    font-size: 11.5px;
+    font-size: 13px;
     color: var(--c-muted);
     line-height: 1.48;
   }
@@ -199,13 +199,13 @@ html, body {
     gap: 5px;
   }
   .post-content .coral-post .mini-card h4 {
-    font-size: 12.5px;
+    font-size: 14px;
     font-weight: 700;
     color: var(--c-fg);
     margin-top: 0;
   }
   .post-content .coral-post .mini-card p, .post-content .coral-post .mini-card li {
-    font-size: 12.5px;
+    font-size: 14px;
     color: var(--c-muted);
     line-height: 1.48;
   }
@@ -216,7 +216,7 @@ html, body {
     margin-top: 2px;
   }
   .post-content .coral-post .tag-chip {
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.35;
     padding: 3px 8px;
     border-radius: 5px;
@@ -372,7 +372,7 @@ html, body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 650;
     color: var(--c-fg);
     user-select: none;
@@ -397,7 +397,7 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    font-size: 13px;
+    font-size: 14.5px;
     line-height: 1.45;
   }
   .post-content .coral-post .toc-list > li > a {
@@ -414,7 +414,7 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 12.2px;
+    font-size: 13.5px;
   }
   .post-content .coral-post .toc-sub a { color: var(--c-muted); text-decoration: none; }
   .post-content .coral-post .toc-sub a:hover { color: var(--c-fg); text-decoration: underline; }
@@ -441,7 +441,7 @@ html, body {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 650;
     color: var(--c-fg);
     flex-wrap: wrap;
@@ -461,14 +461,14 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    font-size: 13.2px;
+    font-size: 14.5px;
     line-height: 1.58;
   }
   .post-content .coral-post .fv-body h4 {
     margin: 8px 0 0 0;
     padding-top: 10px;
     border-top: 1px solid var(--c-border);
-    font-size: 13.5px;
+    font-size: 15px;
     font-weight: 700;
     color: var(--c-fg);
   }
@@ -486,7 +486,7 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    font-size: 12px;
+    font-size: 13.5px;
     color: var(--c-muted);
     line-height: 1.48;
   }
@@ -506,7 +506,7 @@ html, body {
   .post-content .coral-post table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12.5px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     overflow-wrap: break-word;
     word-break: normal;
@@ -943,7 +943,7 @@ html, body {
     align-items: center;
     justify-content: space-between;
     gap: 8px 14px;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--c-muted);
   }
   .post-content .coral-post .eval-legend-items {
@@ -981,7 +981,7 @@ html, body {
     margin-top: 4px;
   }
   .post-content .coral-post .eval-group-title {
-    font-size: 12.5px;
+    font-size: 14px;
     font-weight: 700;
     color: var(--c-fg);
   }
@@ -1109,7 +1109,7 @@ html, body {
   }
   .post-content .coral-post .eval-card-foot span:last-child { white-space: nowrap; }
   .post-content .coral-post .eval-card-foot strong { color: var(--c-fg); font-weight: 650; }
-  .post-content .coral-post .eval-note { font-size: 11.5px; color: var(--c-muted); line-height: 1.45; }
+  .post-content .coral-post .eval-note { font-size: 13px; color: var(--c-muted); line-height: 1.45; }
   .eval-tooltip {
     position: fixed;
     z-index: 50;
@@ -1146,7 +1146,7 @@ html, body {
     gap: 6px;
     padding: 7px 12px;
     border-bottom: 1px solid var(--c-border);
-    font-size: 11.5px;
+    font-size: 13px;
     font-weight: 650;
     color: var(--c-fg);
   }
@@ -1166,7 +1166,7 @@ html, body {
     background: transparent;
     border: none;
     border-radius: 0;
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.5;
     overflow-x: auto;
   }
@@ -1187,7 +1187,7 @@ html, body {
   .post-content .coral-post .bug-diff-foot {
     padding: 7px 12px;
     border-top: 1px dashed var(--c-border);
-    font-size: 11.5px;
+    font-size: 13px;
     color: var(--c-muted);
     line-height: 1.45;
   }
@@ -1221,13 +1221,13 @@ html, body {
     white-space: nowrap;
   }
   .post-content .coral-post .case-study-title {
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 700;
     color: var(--c-fg);
   }
   .post-content .coral-post aside.case-study figure { margin: 0; }
   .post-content .coral-post aside.case-study figcaption {
-    font-size: 12px;
+    font-size: 13.5px;
     line-height: 1.48;
     color: var(--c-muted);
     margin-top: 4px;
