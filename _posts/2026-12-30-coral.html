@@ -140,69 +140,90 @@ tags: [research, inference, reliability]
 
     <div class="panel">
       <div class="panel-hdr">
-        <span class="panel-title">Verification Scope Across the Serving Stack</span>
+        <span class="panel-title">Verification Scope Across the Serving Optimization Space</span>
       </div>
-      <svg class="stack-svg" viewBox="0 0 680 262" role="img" aria-label="Diagram comparing verification coverage across the LLM serving stack: Coral verifies the entire host control plane end to end above a kernel contract boundary, while prior work verifies isolated layers such as scheduling determinism, KV protocols, or individual GPU kernels.">
-        <defs>
-          <marker id="sd-arr" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M1 1 L7 4 L1 7 Z" fill="#525866"/>
-          </marker>
-        </defs>
+      <svg class="stack-svg" viewBox="0 0 680 308" role="img" aria-label="Architecture diagram showing the diverse space of host LLM serving optimizations enclosed end to end by Coral, contrasted with localized prior host verifiers (Vosti, vStack/veriserve) and GPU kernel verifiers (Volta, SentryWard, TensorLean, VeriTile) below Coral's kernel contract boundary.">
+        <!-- Top zone: Coral end-to-end envelope around Host Serving Layer -->
+        <rect x="12" y="8" width="656" height="198" rx="14" fill="#f1faf5" stroke="#1d7854" stroke-width="1.8"/>
+        <text x="28" y="29" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#525866" letter-spacing="0.05em">HOST SERVING LAYER</text>
+        <rect x="462" y="15" width="192" height="22" rx="11" fill="#d9f0e4"/>
+        <text x="558" y="30" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d7854">&#10003; Coral: end-to-end verified</text>
 
-        <!-- Column headers -->
-        <text x="144" y="18" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#525866" letter-spacing="0.05em">SERVING STACK</text>
-        <text x="384" y="18" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#1d7854" letter-spacing="0.05em">CORAL</text>
-        <text x="576" y="18" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#525866" letter-spacing="0.05em">PRIOR WORK</text>
+        <!-- Row 1: Vosti island + floating host optimizations -->
+        <rect x="26" y="44" width="176" height="48" rx="10" fill="#fdf5e8" stroke="#c98a35" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <rect x="34" y="50" width="160" height="23" rx="6" fill="#ffffff" stroke="#e2c89d" stroke-width="1"/>
+        <text x="114" y="65.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Continuous batching</text>
+        <text x="114" y="86" text-anchor="middle" font-size="9.8" font-weight="650" fill="#9a5b10">Vosti (batch determinism)</text>
 
-        <!-- Left: Vertical Serving Stack -->
-        <rect x="24" y="30" width="240" height="42" rx="8" fill="#f8f9fb" stroke="#cbd2df" stroke-width="1.2"/>
-        <text x="144" y="55" text-anchor="middle" font-size="13" font-weight="650" fill="#14171f">Scheduling &amp; Batching</text>
+        <rect x="212" y="53" width="116" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="270" y="70.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Chunked prefill</text>
 
-        <line x1="144" y1="72" x2="144" y2="83" stroke="#525866" stroke-width="1.3" marker-end="url(#sd-arr)"/>
+        <rect x="338" y="53" width="160" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="418" y="70.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Speculative decoding</text>
 
-        <rect x="24" y="86" width="240" height="42" rx="8" fill="#f8f9fb" stroke="#cbd2df" stroke-width="1.2"/>
-        <text x="144" y="111" text-anchor="middle" font-size="13" font-weight="650" fill="#14171f">KV Cache &amp; Memory</text>
+        <rect x="508" y="53" width="142" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="579" y="70.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Async scheduling</text>
 
-        <line x1="144" y1="128" x2="144" y2="139" stroke="#525866" stroke-width="1.3" marker-end="url(#sd-arr)"/>
+        <!-- Row 2: floating host optimizations + vStack/veriserve island -->
+        <rect x="34" y="109" width="186" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="127" y="126.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Tensor &amp; expert parallelism</text>
 
-        <rect x="24" y="142" width="240" height="42" rx="8" fill="#f8f9fb" stroke="#cbd2df" stroke-width="1.2"/>
-        <text x="144" y="167" text-anchor="middle" font-size="13" font-weight="650" fill="#14171f">Graph Rewrites &amp; Dispatch</text>
+        <rect x="234" y="109" width="116" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="292" y="126.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Operator fusion</text>
 
-        <!-- Contract boundary separator -->
-        <line x1="16" y1="198" x2="664" y2="198" stroke="#cbd2df" stroke-width="1" stroke-dasharray="4 4"/>
-        <line x1="144" y1="184" x2="144" y2="207" stroke="#525866" stroke-width="1.3" marker-end="url(#sd-arr)"/>
+        <rect x="364" y="100" width="286" height="48" rx="10" fill="#fdf5e8" stroke="#c98a35" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <rect x="372" y="106" width="132" height="23" rx="6" fill="#ffffff" stroke="#e2c89d" stroke-width="1"/>
+        <text x="438" y="121.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Paged KV cache</text>
+        <rect x="512" y="106" width="130" height="23" rx="6" fill="#ffffff" stroke="#e2c89d" stroke-width="1"/>
+        <text x="577" y="121.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Prefix caching</text>
+        <text x="507" y="142" text-anchor="middle" font-size="9.8" font-weight="650" fill="#9a5b10">vStack / veriserve (KV protocols)</text>
 
-        <rect x="24" y="210" width="240" height="42" rx="8" fill="#f8f9fb" stroke="#9aa3b2" stroke-width="1.2" stroke-dasharray="4 3"/>
-        <text x="144" y="235" text-anchor="middle" font-size="13" font-weight="650" fill="#14171f">GPU Kernels</text>
+        <!-- Row 3: staggered host optimizations -->
+        <rect x="46" y="162" width="142" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="117" y="179.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">GPU graph capture</text>
 
-        <!-- Middle: Coral End-to-End Span -->
-        <rect x="298" y="30" width="172" height="154" rx="10" fill="#e8f5ef" stroke="#1d7854" stroke-width="1.8"/>
-        <text x="384" y="102" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d7854">&#10003; End-to-end</text>
-        <text x="384" y="121" text-anchor="middle" font-size="12" fill="#3a4552">Executable host stack</text>
+        <rect x="200" y="162" width="114" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="257" y="179.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">KV offloading</text>
 
-        <rect x="298" y="210" width="172" height="42" rx="8" fill="#f4faf7" stroke="#1d7854" stroke-width="1.2" stroke-dasharray="4 3"/>
-        <text x="384" y="229" text-anchor="middle" font-size="12" font-weight="650" fill="#1d7854">Kernel contracts</text>
-        <text x="384" y="244" text-anchor="middle" font-size="10.5" fill="#525866">Pluggable verifiers</text>
+        <rect x="326" y="162" width="176" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="414" y="179.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Stream synchronization</text>
 
-        <!-- Right: Prior Work (isolated slices) -->
-        <rect x="492" y="30" width="168" height="42" rx="8" fill="#fdf5e8" stroke="#d49a4c" stroke-width="1.2"/>
-        <text x="576" y="49" text-anchor="middle" font-size="12" font-weight="650" fill="#14171f">Vosti</text>
-        <text x="576" y="64" text-anchor="middle" font-size="10.5" fill="#525866">Batch determinism</text>
+        <rect x="514" y="162" width="116" height="27" rx="7" fill="#ffffff" stroke="#c6d4cd" stroke-width="1.1"/>
+        <text x="572" y="179.5" text-anchor="middle" font-size="11.5" font-weight="600" fill="#14171f">Buffer reuse</text>
 
-        <rect x="492" y="86" width="168" height="42" rx="8" fill="#fdf5e8" stroke="#d49a4c" stroke-width="1.2"/>
-        <text x="576" y="105" text-anchor="middle" font-size="12" font-weight="650" fill="#14171f">vStack / veriserve</text>
-        <text x="576" y="120" text-anchor="middle" font-size="10.5" fill="#525866">KV protocols</text>
+        <!-- Contract boundary -->
+        <line x1="12" y1="222" x2="668" y2="222" stroke="#1d7854" stroke-width="1.3" stroke-dasharray="5 4"/>
+        <rect x="218" y="211" width="244" height="22" rx="11" fill="#ffffff" stroke="#1d7854" stroke-width="1" stroke-dasharray="3 2"/>
+        <text x="340" y="225.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#1d7854">Coral kernel contract boundary</text>
 
-        <rect x="492" y="142" width="168" height="42" rx="8" fill="none" stroke="#d5dae3" stroke-width="1.1" stroke-dasharray="3 3"/>
-        <text x="576" y="167" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#8b93a1">unverified</text>
+        <!-- Bottom zone: GPU Kernels -->
+        <rect x="12" y="238" width="656" height="62" rx="12" fill="#eff5fa" stroke="#5b84a6" stroke-width="1.3" stroke-dasharray="4 3"/>
+        <text x="28" y="256" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#525866" letter-spacing="0.05em">GPU KERNELS</text>
+        <rect x="294" y="242" width="360" height="20" rx="10" fill="#dce9f4"/>
+        <text x="474" y="255.5" text-anchor="middle" font-size="10.2" font-weight="650" fill="#2d5a7b">Kernel verifiers: Volta, SentryWard, TensorLean, VeriTile</text>
 
-        <rect x="492" y="210" width="168" height="42" rx="8" fill="#edf3f8" stroke="#5b84a6" stroke-width="1.2"/>
-        <text x="576" y="229" text-anchor="middle" font-size="12" font-weight="650" fill="#14171f">Volta, TensorLean, ...</text>
-        <text x="576" y="244" text-anchor="middle" font-size="10.5" fill="#525866">Individual kernels</text>
+        <rect x="30" y="268" width="110" height="24" rx="6" fill="#ffffff" stroke="#b9cde0" stroke-width="1"/>
+        <text x="85" y="283.5" text-anchor="middle" font-size="11" font-weight="600" fill="#14171f">FlashAttention</text>
+
+        <rect x="152" y="268" width="76" height="24" rx="6" fill="#ffffff" stroke="#b9cde0" stroke-width="1"/>
+        <text x="190" y="283.5" text-anchor="middle" font-size="11" font-weight="600" fill="#14171f">GEMM</text>
+
+        <rect x="240" y="268" width="94" height="24" rx="6" fill="#ffffff" stroke="#b9cde0" stroke-width="1"/>
+        <text x="287" y="283.5" text-anchor="middle" font-size="11" font-weight="600" fill="#14171f">Fused MoE</text>
+
+        <rect x="346" y="268" width="92" height="24" rx="6" fill="#ffffff" stroke="#b9cde0" stroke-width="1"/>
+        <text x="392" y="283.5" text-anchor="middle" font-size="11" font-weight="600" fill="#14171f">AllReduce</text>
+
+        <rect x="450" y="268" width="104" height="24" rx="6" fill="#ffffff" stroke="#b9cde0" stroke-width="1"/>
+        <text x="502" y="283.5" text-anchor="middle" font-size="11" font-weight="600" fill="#14171f">RoPE &amp; Norm</text>
+
+        <rect x="566" y="268" width="84" height="24" rx="6" fill="#ffffff" stroke="#b9cde0" stroke-width="1"/>
+        <text x="608" y="283.5" text-anchor="middle" font-size="11" font-weight="600" fill="#14171f">Sampling</text>
       </svg>
       <p class="panel-note">
-        Prior work verifies isolated pieces of the stack. Coral verifies the entire executable host control plane end to end,
-        with a contract boundary where GPU kernel verifiers plug in.
+        Serving engines combine a wide, evolving set of interacting host optimizations. Prior work verifies isolated pockets
+        (individual kernels or targeted host properties); Coral verifies the entire executable host layer end to end above a
+        pluggable kernel contract boundary.
       </p>
     </div>
   </section>
