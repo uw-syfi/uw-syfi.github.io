@@ -950,6 +950,7 @@ html, body {
     .post-content .coral-post table.tbl-targets { min-width: 0; }
     .post-content .coral-post table.tbl-targets th, .post-content .coral-post table.tbl-targets td { padding: 7px 6px; white-space: normal; }
     .post-content .coral-post table.tbl-targets th:nth-child(2), .post-content .coral-post table.tbl-targets td:nth-child(2) { white-space: nowrap; }
+    .post-content .coral-post pre { font-size: 10.5px; line-height: 1.45; padding: 9px 10px; }
   }
   @media (max-width: 600px) {
     
@@ -1280,6 +1281,26 @@ html, body {
     font-size: 13px;
     color: var(--c-muted);
     line-height: 1.45;
+  }
+  @media (max-width: 640px) {
+    .post-content .coral-post .bug-diff-hdr { font-size: 12px; padding: 6px 10px; }
+    .post-content .coral-post .bug-diff-foot { font-size: 12px; padding: 6px 10px; }
+    .post-content .coral-post .bug-diff pre {
+      font-size: 10.5px;
+      line-height: 1.45;
+      padding: 8px 10px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .post-content .coral-post .bug-diff pre code {
+      display: block;
+      white-space: pre-wrap;
+    }
+    .post-content .coral-post .bug-diff .dl-del,
+    .post-content .coral-post .bug-diff .dl-add {
+      margin: 0 -10px;
+      padding: 0 10px;
+    }
   }
 
   /* Case-study aside callout */
