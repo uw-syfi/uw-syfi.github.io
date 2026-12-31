@@ -6,8 +6,8 @@ html, body {
 .post-content .coral-post {
   font-family: var(--c-font-sans);
   color: var(--c-fg);
-  font-size: 14.5px;
-  line-height: 1.66;
+  font-size: 16px;
+  line-height: 1.65;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -52,19 +52,21 @@ html, body {
 }
 
   .post-content .coral-post, #eval-tooltip {
-    --c-fg: var(--foreground, #14171f);
-    --c-muted: var(--muted-foreground, #525866);
-    --c-card: var(--card, #f8f9fb);
-    --c-border: var(--border, #e2e5ec);
-    --c-code-bg: var(--code-background, #eef1f6);
-    --c-primary: var(--primary, #b86b14);
-    --c-info: var(--info, #2d5a7b);
-    --c-success: var(--success, #1d7854);
-    --c-warning: var(--warning, #b86b14);
-    --c-destructive: var(--destructive, #c23b3b);
-    --c-chart-1: var(--chart-1, #2d5a7b);
-    --c-chart-2: var(--chart-2, #1d7854);
-    --c-chart-4: var(--chart-4, #b86b14);
+    --c-fg: var(--foreground, #152e33);
+    --c-muted: var(--muted-foreground, #486268);
+    --c-card: var(--card, #ffffff);
+    --c-surface: #faf9f5;
+    --c-border: var(--border, #dee6e2);
+    --c-edge: #a1b5b5;
+    --c-code-bg: var(--code-background, #f2f5f3);
+    --c-primary: var(--primary, #ac6711);
+    --c-info: var(--info, #3469ae);
+    --c-success: var(--success, #087755);
+    --c-warning: var(--warning, #ac6711);
+    --c-destructive: var(--destructive, #da503c);
+    --c-chart-1: var(--chart-1, #3469ae);
+    --c-chart-2: var(--chart-2, #087755);
+    --c-chart-4: var(--chart-4, #ac6711);
     --c-radius: var(--radius, 8px);
     --c-font-sans: var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
     --c-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
@@ -80,7 +82,7 @@ html, body {
   
   
   .post-content .coral-post .deck {
-    font-size: 15px;
+    font-size: 16.5px;
     line-height: 1.55;
     color: var(--c-muted);
   }
@@ -92,7 +94,7 @@ html, body {
     gap: 12px;
   }
   .post-content .coral-post h2 {
-    font-size: 21px;
+    font-size: 1.4rem;
     line-height: 1.3;
     font-weight: 700;
     letter-spacing: -0.015em;
@@ -101,20 +103,20 @@ html, body {
     border-top: 1px solid var(--c-border);
   }
   .post-content .coral-post h3 {
-    font-size: 16px;
+    font-size: 1.2rem;
     line-height: 1.35;
     font-weight: 700;
     color: var(--c-fg);
     margin-top: 8px;
   }
   .post-content .coral-post h4 {
-    font-size: 14px;
+    font-size: 1.1rem;
     line-height: 1.35;
     font-weight: 700;
     color: var(--c-fg);
     margin-top: 2px;
   }
-  .post-content .coral-post p { color: var(--c-fg); }
+  .post-content .coral-post p { color: var(--c-fg); text-wrap: pretty; }
   .post-content .coral-post a {
     color: var(--c-info);
     text-decoration: underline;
@@ -146,7 +148,7 @@ html, body {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-family: var(--c-font-mono);
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.5;
     color: var(--c-fg);
   }
@@ -161,8 +163,8 @@ html, body {
 
   /* Cards & Grids */
   .post-content .coral-post .panel {
-    background: color-mix(in srgb, var(--c-fg) 3.2%, transparent);
-    border: none;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
     border-radius: 10px;
     padding: 20px;
     display: flex;
@@ -176,14 +178,14 @@ html, body {
     gap: 8px;
     flex-wrap: wrap;
   }
-  .post-content .coral-post .panel-title { font-size: 13px; font-weight: 700; color: var(--c-fg); }
+  .post-content .coral-post .panel-title { font-size: 14.5px; font-weight: 700; color: var(--c-fg); }
   .post-content .coral-post .panel-sub {
-    font-size: 11px;
+    font-size: 12px;
     font-family: var(--c-font-mono);
     color: var(--c-muted);
   }
   .post-content .coral-post .panel-note {
-    font-size: 11.5px;
+    font-size: 13px;
     color: var(--c-muted);
     line-height: 1.48;
   }
@@ -199,13 +201,13 @@ html, body {
     gap: 5px;
   }
   .post-content .coral-post .mini-card h4 {
-    font-size: 12.5px;
+    font-size: 14px;
     font-weight: 700;
     color: var(--c-fg);
     margin-top: 0;
   }
   .post-content .coral-post .mini-card p, .post-content .coral-post .mini-card li {
-    font-size: 12.5px;
+    font-size: 14px;
     color: var(--c-muted);
     line-height: 1.48;
   }
@@ -216,7 +218,7 @@ html, body {
     margin-top: 2px;
   }
   .post-content .coral-post .tag-chip {
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.35;
     padding: 3px 8px;
     border-radius: 5px;
@@ -345,6 +347,7 @@ html, body {
   }
   .post-content .coral-post .mem-buf .mb-name { display: block; font-size: 11.5px; font-weight: 700; color: var(--c-fg); }
   .post-content .coral-post .mem-buf .mb-rule { display: block; font-size: 10.5px; font-weight: 700; font-family: var(--c-font-mono); margin-top: 2px; }
+  .post-content .coral-post .mem-buf .mb-tag { display: block; font-size: 9.5px; font-family: var(--c-font-mono); color: var(--c-muted); margin-top: 2px; }
   .post-content .coral-post .mem-buf.ok .mb-rule { color: var(--c-success); }
   .post-content .coral-post .mem-buf.err .mb-rule { color: var(--c-destructive); }
   .post-content .coral-post .mem-back {
@@ -372,7 +375,7 @@ html, body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 650;
     color: var(--c-fg);
     user-select: none;
@@ -397,7 +400,7 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    font-size: 13px;
+    font-size: 14.5px;
     line-height: 1.45;
   }
   .post-content .coral-post .toc-list > li > a {
@@ -414,15 +417,15 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 12.2px;
+    font-size: 13.5px;
   }
   .post-content .coral-post .toc-sub a { color: var(--c-muted); text-decoration: none; }
   .post-content .coral-post .toc-sub a:hover { color: var(--c-fg); text-decoration: underline; }
 
   /* Collapsible Formal Verification Deep-Dive Boxes */
   .post-content .coral-post details.fv-box {
-    background: color-mix(in srgb, var(--c-fg) 3.2%, transparent);
-    border: 1px solid color-mix(in srgb, var(--c-chart-4) 35%, var(--c-border));
+    background: var(--c-surface);
+    border: 1px solid color-mix(in srgb, var(--c-chart-4) 38%, var(--c-border));
     border-radius: 10px;
     overflow: hidden;
   }
@@ -441,7 +444,7 @@ html, body {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 650;
     color: var(--c-fg);
     flex-wrap: wrap;
@@ -461,14 +464,14 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    font-size: 13.2px;
+    font-size: 14.5px;
     line-height: 1.58;
   }
   .post-content .coral-post .fv-body h4 {
     margin: 8px 0 0 0;
     padding-top: 10px;
     border-top: 1px solid var(--c-border);
-    font-size: 13.5px;
+    font-size: 15px;
     font-weight: 700;
     color: var(--c-fg);
   }
@@ -486,7 +489,7 @@ html, body {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    font-size: 12px;
+    font-size: 13.5px;
     color: var(--c-muted);
     line-height: 1.48;
   }
@@ -506,7 +509,7 @@ html, body {
   .post-content .coral-post table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12.5px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     overflow-wrap: break-word;
     word-break: normal;
@@ -518,8 +521,10 @@ html, body {
   .post-content .coral-post table.tbl-plugins { min-width: 620px; }
   .post-content .coral-post table.tbl-plugins th, .post-content .coral-post table.tbl-plugins td { padding: 9px 10px; }
   .post-content .coral-post table.tbl-plugins th:nth-child(1), .post-content .coral-post table.tbl-plugins td:nth-child(1), .post-content .coral-post table.tbl-plugins th:nth-child(3), .post-content .coral-post table.tbl-plugins td:nth-child(3) { white-space: nowrap; }
-  .post-content .coral-post table.tbl-targets { min-width: 640px; }
-  .post-content .coral-post table.tbl-targets th, .post-content .coral-post table.tbl-targets td { padding: 9px 10px; }
+  .post-content .coral-post table.tbl-targets { min-width: 640px; font-size: 13px; }
+  .post-content .coral-post table.tbl-targets th, .post-content .coral-post table.tbl-targets td { padding: 9px 7px; }
+  .post-content .coral-post table.tbl-targets th:first-child, .post-content .coral-post table.tbl-targets td:first-child { padding-left: 0; }
+  .post-content .coral-post table.tbl-targets th:last-child, .post-content .coral-post table.tbl-targets td:last-child { padding-right: 0; }
   .post-content .coral-post table.tbl-targets th:nth-child(1), .post-content .coral-post table.tbl-targets td:nth-child(1), .post-content .coral-post table.tbl-targets th:nth-child(2), .post-content .coral-post table.tbl-targets td:nth-child(2), .post-content .coral-post table.tbl-targets th:nth-child(4), .post-content .coral-post table.tbl-targets td:nth-child(4) { white-space: nowrap; }
   .post-content .coral-post th, .post-content .coral-post td {
     text-align: left;
@@ -572,7 +577,7 @@ html, body {
   .post-content .coral-post .pipe-step b { display: block; font-size: 12px; font-weight: 700; color: var(--c-fg); line-height: 1.25; }
   .post-content .coral-post .pipe-step span { display: block; font-size: 10.5px; color: var(--c-muted); margin-top: 2px; line-height: 1.25; }
   .post-content .coral-post .pipe-step.s1 { border-color: var(--c-chart-1); background: color-mix(in srgb, var(--c-chart-1) 13%, var(--c-card)); }
-  .post-content .coral-post .pipe-step.s2 { border-color: var(--c-chart-4); background: color-mix(in srgb, var(--c-chart-4) 13%, var(--c-card)); }
+  .post-content .coral-post .pipe-step.s2 { border-color: #6b5ca5; background: color-mix(in srgb, #6b5ca5 12%, var(--c-card)); }
   .post-content .coral-post .pipe-step.s3 { border-color: var(--c-warning); background: color-mix(in srgb, var(--c-warning) 12%, var(--c-card)); }
   .post-content .coral-post .pipe-step.s4 { border-color: var(--c-chart-2); background: color-mix(in srgb, var(--c-chart-2) 15%, var(--c-card)); }
   .post-content .coral-post .pipe-arr {
@@ -943,7 +948,7 @@ html, body {
     align-items: center;
     justify-content: space-between;
     gap: 8px 14px;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--c-muted);
   }
   .post-content .coral-post .eval-legend-items {
@@ -981,7 +986,7 @@ html, body {
     margin-top: 4px;
   }
   .post-content .coral-post .eval-group-title {
-    font-size: 12.5px;
+    font-size: 14px;
     font-weight: 700;
     color: var(--c-fg);
   }
@@ -1109,7 +1114,7 @@ html, body {
   }
   .post-content .coral-post .eval-card-foot span:last-child { white-space: nowrap; }
   .post-content .coral-post .eval-card-foot strong { color: var(--c-fg); font-weight: 650; }
-  .post-content .coral-post .eval-note { font-size: 11.5px; color: var(--c-muted); line-height: 1.45; }
+  .post-content .coral-post .eval-note { font-size: 13px; color: var(--c-muted); line-height: 1.45; }
   .eval-tooltip {
     position: fixed;
     z-index: 50;
@@ -1146,7 +1151,7 @@ html, body {
     gap: 6px;
     padding: 7px 12px;
     border-bottom: 1px solid var(--c-border);
-    font-size: 11.5px;
+    font-size: 13px;
     font-weight: 650;
     color: var(--c-fg);
   }
@@ -1166,9 +1171,15 @@ html, body {
     background: transparent;
     border: none;
     border-radius: 0;
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.5;
+    white-space: pre;
     overflow-x: auto;
+  }
+  .post-content .coral-post .bug-diff pre code {
+    display: inline-block;
+    min-width: 100%;
+    white-space: pre;
   }
   .post-content .coral-post .bug-diff .dl-del {
     display: block;
@@ -1187,15 +1198,15 @@ html, body {
   .post-content .coral-post .bug-diff-foot {
     padding: 7px 12px;
     border-top: 1px dashed var(--c-border);
-    font-size: 11.5px;
+    font-size: 13px;
     color: var(--c-muted);
     line-height: 1.45;
   }
 
   /* Case-study aside callout */
   .post-content .coral-post aside.case-study {
-    background: color-mix(in srgb, var(--c-fg) 3.2%, transparent);
-    border: 1px solid color-mix(in srgb, var(--c-chart-4) 35%, var(--c-border));
+    background: var(--c-surface);
+    border: 1px solid color-mix(in srgb, var(--c-chart-4) 38%, var(--c-border));
     border-radius: 10px;
     padding: 13px 15px;
     display: flex;
@@ -1221,15 +1232,20 @@ html, body {
     white-space: nowrap;
   }
   .post-content .coral-post .case-study-title {
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 700;
     color: var(--c-fg);
   }
   .post-content .coral-post aside.case-study figure { margin: 0; }
   .post-content .coral-post aside.case-study figcaption {
-    font-size: 12px;
+    font-size: 13.5px;
     line-height: 1.48;
     color: var(--c-muted);
     margin-top: 4px;
+  }
+  .post-content .coral-post .stack-svg {
+    width: 100%;
+    height: auto;
+    display: block;
   }
 
