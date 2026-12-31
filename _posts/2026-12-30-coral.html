@@ -7,7 +7,7 @@ excerpt: "We introduce Coral, the first end-to-end verified framework for execut
 tags: [research, inference, reliability]
 ---
 
-<link rel="stylesheet" href="{{ site.github.url }}/assets/css/blog/2026-12-30-coral/coral.css?v=9">
+<link rel="stylesheet" href="{{ site.github.url }}/assets/css/blog/2026-12-30-coral/coral.css?v=10">
 
 <div class="coral-post">
 
@@ -315,7 +315,7 @@ tags: [research, inference, reliability]
         <span class="panel-title">Verification Cost for Common Tasks</span>
       </div>
       <div class="tbl-wrap">
-        <table>
+        <table class="tbl-cost">
           <thead>
             <tr>
               <th>Task</th>
@@ -325,23 +325,23 @@ tags: [research, inference, reliability]
           </thead>
           <tbody>
             <tr>
-              <td><strong>Serve a new model (existing ops), scheduler, or plan</strong></td>
-              <td>None (checked automatically)</td>
+              <td><strong>Serve a model (existing ops), scheduler, or plan</strong></td>
+              <td>None (checked at startup)</td>
               <td><code>Zero to seconds</code></td>
             </tr>
             <tr>
               <td><strong>Add a GPU kernel, fusion, or quantization format</strong></td>
-              <td>None (Rust layout declaration)</td>
+              <td>None (Rust kernel contract)</td>
               <td><code>Milliseconds</code></td>
             </tr>
             <tr>
-              <td><strong>Add a new model op, rewrite rule, or GPU backend</strong></td>
-              <td>One isolated proof in the plugin</td>
+              <td><strong>Add a model op, rewrite rule, or GPU backend</strong></td>
+              <td>One local plugin proof</td>
               <td><code>Seconds to 1 min</code></td>
             </tr>
             <tr>
               <td><strong>Build a custom serving runtime</strong></td>
-              <td>Prove against Coral’s client spec</td>
+              <td>Prove against client spec</td>
               <td>Depends on runtime</td>
             </tr>
           </tbody>
