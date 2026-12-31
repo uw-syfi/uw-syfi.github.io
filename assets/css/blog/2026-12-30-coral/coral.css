@@ -52,19 +52,21 @@ html, body {
 }
 
   .post-content .coral-post, #eval-tooltip {
-    --c-fg: var(--foreground, #14171f);
-    --c-muted: var(--muted-foreground, #525866);
-    --c-card: var(--card, #f8f9fb);
-    --c-border: var(--border, #e2e5ec);
-    --c-code-bg: var(--code-background, #eef1f6);
-    --c-primary: var(--primary, #b86b14);
-    --c-info: var(--info, #2d5a7b);
-    --c-success: var(--success, #1d7854);
-    --c-warning: var(--warning, #b86b14);
-    --c-destructive: var(--destructive, #c23b3b);
-    --c-chart-1: var(--chart-1, #2d5a7b);
-    --c-chart-2: var(--chart-2, #1d7854);
-    --c-chart-4: var(--chart-4, #b86b14);
+    --c-fg: var(--foreground, #152e33);
+    --c-muted: var(--muted-foreground, #486268);
+    --c-card: var(--card, #ffffff);
+    --c-surface: #faf9f5;
+    --c-border: var(--border, #dee6e2);
+    --c-edge: #a1b5b5;
+    --c-code-bg: var(--code-background, #f2f5f3);
+    --c-primary: var(--primary, #ac6711);
+    --c-info: var(--info, #3469ae);
+    --c-success: var(--success, #087755);
+    --c-warning: var(--warning, #ac6711);
+    --c-destructive: var(--destructive, #da503c);
+    --c-chart-1: var(--chart-1, #3469ae);
+    --c-chart-2: var(--chart-2, #087755);
+    --c-chart-4: var(--chart-4, #ac6711);
     --c-radius: var(--radius, 8px);
     --c-font-sans: var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
     --c-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
@@ -161,8 +163,8 @@ html, body {
 
   /* Cards & Grids */
   .post-content .coral-post .panel {
-    background: color-mix(in srgb, var(--c-fg) 3.2%, transparent);
-    border: none;
+    background: var(--c-surface);
+    border: 1px solid var(--c-border);
     border-radius: 10px;
     padding: 20px;
     display: flex;
@@ -345,6 +347,7 @@ html, body {
   }
   .post-content .coral-post .mem-buf .mb-name { display: block; font-size: 11.5px; font-weight: 700; color: var(--c-fg); }
   .post-content .coral-post .mem-buf .mb-rule { display: block; font-size: 10.5px; font-weight: 700; font-family: var(--c-font-mono); margin-top: 2px; }
+  .post-content .coral-post .mem-buf .mb-tag { display: block; font-size: 9.5px; font-family: var(--c-font-mono); color: var(--c-muted); margin-top: 2px; }
   .post-content .coral-post .mem-buf.ok .mb-rule { color: var(--c-success); }
   .post-content .coral-post .mem-buf.err .mb-rule { color: var(--c-destructive); }
   .post-content .coral-post .mem-back {
@@ -421,8 +424,8 @@ html, body {
 
   /* Collapsible Formal Verification Deep-Dive Boxes */
   .post-content .coral-post details.fv-box {
-    background: color-mix(in srgb, var(--c-fg) 3.2%, transparent);
-    border: 1px solid color-mix(in srgb, var(--c-chart-4) 35%, var(--c-border));
+    background: var(--c-surface);
+    border: 1px solid color-mix(in srgb, var(--c-chart-4) 38%, var(--c-border));
     border-radius: 10px;
     overflow: hidden;
   }
@@ -518,8 +521,10 @@ html, body {
   .post-content .coral-post table.tbl-plugins { min-width: 620px; }
   .post-content .coral-post table.tbl-plugins th, .post-content .coral-post table.tbl-plugins td { padding: 9px 10px; }
   .post-content .coral-post table.tbl-plugins th:nth-child(1), .post-content .coral-post table.tbl-plugins td:nth-child(1), .post-content .coral-post table.tbl-plugins th:nth-child(3), .post-content .coral-post table.tbl-plugins td:nth-child(3) { white-space: nowrap; }
-  .post-content .coral-post table.tbl-targets { min-width: 640px; }
-  .post-content .coral-post table.tbl-targets th, .post-content .coral-post table.tbl-targets td { padding: 9px 10px; }
+  .post-content .coral-post table.tbl-targets { min-width: 640px; font-size: 13px; }
+  .post-content .coral-post table.tbl-targets th, .post-content .coral-post table.tbl-targets td { padding: 9px 7px; }
+  .post-content .coral-post table.tbl-targets th:first-child, .post-content .coral-post table.tbl-targets td:first-child { padding-left: 0; }
+  .post-content .coral-post table.tbl-targets th:last-child, .post-content .coral-post table.tbl-targets td:last-child { padding-right: 0; }
   .post-content .coral-post table.tbl-targets th:nth-child(1), .post-content .coral-post table.tbl-targets td:nth-child(1), .post-content .coral-post table.tbl-targets th:nth-child(2), .post-content .coral-post table.tbl-targets td:nth-child(2), .post-content .coral-post table.tbl-targets th:nth-child(4), .post-content .coral-post table.tbl-targets td:nth-child(4) { white-space: nowrap; }
   .post-content .coral-post th, .post-content .coral-post td {
     text-align: left;
@@ -572,7 +577,7 @@ html, body {
   .post-content .coral-post .pipe-step b { display: block; font-size: 12px; font-weight: 700; color: var(--c-fg); line-height: 1.25; }
   .post-content .coral-post .pipe-step span { display: block; font-size: 10.5px; color: var(--c-muted); margin-top: 2px; line-height: 1.25; }
   .post-content .coral-post .pipe-step.s1 { border-color: var(--c-chart-1); background: color-mix(in srgb, var(--c-chart-1) 13%, var(--c-card)); }
-  .post-content .coral-post .pipe-step.s2 { border-color: var(--c-chart-4); background: color-mix(in srgb, var(--c-chart-4) 13%, var(--c-card)); }
+  .post-content .coral-post .pipe-step.s2 { border-color: #6b5ca5; background: color-mix(in srgb, #6b5ca5 12%, var(--c-card)); }
   .post-content .coral-post .pipe-step.s3 { border-color: var(--c-warning); background: color-mix(in srgb, var(--c-warning) 12%, var(--c-card)); }
   .post-content .coral-post .pipe-step.s4 { border-color: var(--c-chart-2); background: color-mix(in srgb, var(--c-chart-2) 15%, var(--c-card)); }
   .post-content .coral-post .pipe-arr {
@@ -1168,7 +1173,13 @@ html, body {
     border-radius: 0;
     font-size: 12.5px;
     line-height: 1.5;
+    white-space: pre;
     overflow-x: auto;
+  }
+  .post-content .coral-post .bug-diff pre code {
+    display: inline-block;
+    min-width: 100%;
+    white-space: pre;
   }
   .post-content .coral-post .bug-diff .dl-del {
     display: block;
@@ -1194,8 +1205,8 @@ html, body {
 
   /* Case-study aside callout */
   .post-content .coral-post aside.case-study {
-    background: color-mix(in srgb, var(--c-fg) 3.2%, transparent);
-    border: 1px solid color-mix(in srgb, var(--c-chart-4) 35%, var(--c-border));
+    background: var(--c-surface);
+    border: 1px solid color-mix(in srgb, var(--c-chart-4) 38%, var(--c-border));
     border-radius: 10px;
     padding: 13px 15px;
     display: flex;
