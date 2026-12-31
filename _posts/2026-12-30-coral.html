@@ -7,7 +7,7 @@ excerpt: "We introduce Coral, the first end-to-end verified framework for execut
 tags: [research, inference, reliability]
 ---
 
-<link rel="stylesheet" href="{{ site.github.url }}/assets/css/blog/2026-12-30-coral/coral.css?v=10">
+<link rel="stylesheet" href="{{ site.github.url }}/assets/css/blog/2026-12-30-coral/coral.css?v=12">
 
 <div class="coral-post">
 
@@ -1576,67 +1576,74 @@ tags: [research, inference, reliability]
 
     <div class="panel">
       <div class="panel-hdr">
-        <span class="panel-title">Codebase breakdown (Verus <code>line_count</code>, non-test code)</span>
+        <span class="panel-title">Codebase breakdown</span>
       </div>
       <div class="tbl-wrap">
         <table class="tbl-wide">
           <thead>
             <tr>
               <th>Layer</th>
+              <th>Role</th>
               <th>Exec</th>
-              <th>Spec</th>
-              <th>Proof</th>
-              <th>(Spec + Proof) / Exec</th>
+              <th>Proof &amp; Spec</th>
+              <th>Ratio</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td><strong>Verification core &amp; specs</strong></td>
-              <td><code>3.7k</code></td>
-              <td><code>40.2k</code></td>
-              <td><code>38.7k</code></td>
-              <td><code>21.3&times;</code></td>
+              <td><strong>Top-level specification</strong></td>
+              <td><span class="role-pill spec">Auditable spec</span></td>
+              <td><code>0.5k</code></td>
+              <td><code>9.6k</code></td>
+              <td><code>-</code></td>
+            </tr>
+            <tr>
+              <td><strong>Core theorems &amp; graph model</strong></td>
+              <td><span class="role-pill verified">Verified</span></td>
+              <td><code>3.2k</code></td>
+              <td><code>69.3k</code></td>
+              <td><code>21.7&times;</code></td>
             </tr>
             <tr>
               <td><strong>Startup validator &amp; proofs</strong></td>
+              <td><span class="role-pill verified">Verified</span></td>
               <td><code>64.0k</code></td>
-              <td><code>67.4k</code></td>
-              <td><code>79.4k</code></td>
+              <td><code>146.8k</code></td>
               <td><code>2.3&times;</code></td>
             </tr>
             <tr>
               <td><strong>Verified runtime &amp; plugins</strong></td>
+              <td><span class="role-pill verified">Verified</span></td>
               <td><code>147.6k</code></td>
-              <td><code>238.9k</code></td>
-              <td><code>264.3k</code></td>
+              <td><code>503.2k</code></td>
               <td><code>3.4&times;</code></td>
             </tr>
             <tr>
               <td><strong>Untrusted shell &amp; policies</strong></td>
+              <td><span class="role-pill unverified">Unverified</span></td>
               <td><code>32.6k</code></td>
-              <td><code>0</code></td>
               <td><code>0</code></td>
               <td><code>-</code></td>
             </tr>
             <tr>
               <td><strong>Trusted plumbing (TCB)</strong></td>
+              <td><span class="role-pill trusted">Trusted</span></td>
               <td><code>18.9k</code></td>
-              <td><code>2.6k</code></td>
-              <td><code>1.5k</code></td>
+              <td><code>4.1k</code></td>
               <td><code>0.2&times;</code></td>
             </tr>
             <tr>
               <td><strong>Total serving codebase</strong></td>
+              <td></td>
               <td><strong><code>266.8k</code></strong></td>
-              <td><strong><code>349.1k</code></strong></td>
-              <td><strong><code>383.9k</code></strong></td>
-              <td><strong><code>2.7&times;</code></strong> (<code>3.4&times;</code> verified)</td>
+              <td><strong><code>733.0k</code></strong></td>
+              <td><strong><code>2.7&times;</code></strong></td>
             </tr>
           </tbody>
         </table>
       </div>
       <p class="panel-note">
-        Counted with Verus’s <code>line_count</code> tool, which excludes comments, blank and delimiter-only lines, tests, and dev tools.
+        Counted with Verus’s <code>line_count</code> (excludes comments, blank/delimiter lines, tests, and dev tools).
       </p>
     </div>
 

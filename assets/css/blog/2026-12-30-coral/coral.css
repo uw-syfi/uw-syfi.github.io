@@ -517,7 +517,23 @@ html, body {
   .post-content .coral-post table.tbl-props th:nth-child(1), .post-content .coral-post table.tbl-props td:nth-child(1) { width: 22%; }
   .post-content .coral-post table.tbl-props th:nth-child(2), .post-content .coral-post table.tbl-props td:nth-child(2) { width: 31%; }
   .post-content .coral-post table.tbl-props th:nth-child(3), .post-content .coral-post table.tbl-props td:nth-child(3) { width: 47%; }
-  .post-content .coral-post table.tbl-wide { min-width: 520px; }
+  .post-content .coral-post table.tbl-wide { min-width: 520px; font-size: 13px; }
+  .post-content .coral-post table.tbl-wide th, .post-content .coral-post table.tbl-wide td { padding: 9px 8px; white-space: nowrap; }
+  .post-content .coral-post table.tbl-wide th:first-child, .post-content .coral-post table.tbl-wide td:first-child { padding-left: 0; }
+  .post-content .coral-post table.tbl-wide th:last-child, .post-content .coral-post table.tbl-wide td:last-child { padding-right: 0; }
+  .post-content .coral-post .role-pill {
+    display: inline-block;
+    font-family: var(--c-font-mono);
+    font-size: 10.5px;
+    font-weight: 650;
+    padding: 1px 7px;
+    border-radius: 999px;
+    line-height: 1.5;
+  }
+  .post-content .coral-post .role-pill.spec { background: color-mix(in srgb, var(--c-chart-1) 14%, transparent); color: var(--c-chart-1); }
+  .post-content .coral-post .role-pill.verified { background: color-mix(in srgb, var(--c-chart-2) 14%, transparent); color: var(--c-chart-2); }
+  .post-content .coral-post .role-pill.unverified { background: color-mix(in srgb, var(--c-muted) 12%, transparent); color: var(--c-muted); }
+  .post-content .coral-post .role-pill.trusted { background: color-mix(in srgb, var(--c-warning) 15%, transparent); color: var(--c-warning); }
   .post-content .coral-post table.tbl-plugins { min-width: 620px; }
   .post-content .coral-post table.tbl-plugins th, .post-content .coral-post table.tbl-plugins td { padding: 9px 10px; }
   .post-content .coral-post table.tbl-plugins th:nth-child(1), .post-content .coral-post table.tbl-plugins td:nth-child(1), .post-content .coral-post table.tbl-plugins th:nth-child(3), .post-content .coral-post table.tbl-plugins td:nth-child(3) { white-space: nowrap; }
