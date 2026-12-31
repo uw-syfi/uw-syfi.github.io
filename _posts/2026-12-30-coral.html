@@ -7,7 +7,7 @@ excerpt: "We introduce Coral, the first end-to-end verified framework for execut
 tags: [research, inference, reliability]
 ---
 
-<link rel="stylesheet" href="{{ site.github.url }}/assets/css/blog/2026-12-30-coral/coral.css?v=12">
+<link rel="stylesheet" href="{{ site.github.url }}/assets/css/blog/2026-12-30-coral/coral.css?v=13">
 
 <div class="coral-post">
 
@@ -21,11 +21,21 @@ tags: [research, inference, reliability]
         <li>
           <a href="#verification">3. How Coral Verifies Serving End to End</a>
           <ul class="toc-sub">
-            <li><a href="#algebraic-rewrites">3.1 Algebraic Rewrites</a></li>
-            <li><a href="#plan-lowering">3.2 Execution Plan Lowering</a></li>
-            <li><a href="#gpu-launches">3.3 Faithful GPU Launches</a></li>
-            <li><a href="#runtime-memory">3.4 Runtime Memory Management</a></li>
-            <li><a href="#scheduling">3.5 Scheduling Policies</a></li>
+            <li>
+              <a href="#graph-refinement">3.1 Computation Graph Refinement</a>
+              <ul class="toc-sub">
+                <li><a href="#algebraic-rewrites">3.1.1 Algebraic Rewrites</a></li>
+                <li><a href="#plan-lowering">3.1.2 Execution Plan Lowering</a></li>
+                <li><a href="#gpu-launches">3.1.3 Faithful GPU Launches</a></li>
+              </ul>
+            </li>
+            <li>
+              <a href="#control-plane">3.2 Runtime Control Plane</a>
+              <ul class="toc-sub">
+                <li><a href="#runtime-memory">3.2.1 Runtime Memory Management</a></li>
+                <li><a href="#scheduling">3.2.2 Scheduling Policies</a></li>
+              </ul>
+            </li>
           </ul>
         </li>
         <li>
@@ -249,38 +259,48 @@ tags: [research, inference, reliability]
       rounding.
     </p>
     <p>
-      To verify real serving optimizations without tangling unrelated concerns, Coral checks them in three steps:
+      To verify real serving optimizations without tangling unrelated concerns, Coral separates verification into two halves:
     </p>
     <ul>
       <li>
-        <strong>Algebraic optimizations</strong> (e.g., sharding layers across GPUs or rewriting operators for fusion) change
-        the math itself. Coral checks them by lowering the reference graph to an optimized graph using algebraic rewrite rules
-        proved exact over the real numbers.
+        <strong>Computation graph refinement:</strong> Starting from the single-request reference graph, Coral verifies
+        parallelism, fusion, and lowering into an execution plan: a concrete schedule of GPU kernel launches, buffers, and
+        stream waits for one model step. Representing that schedule as explicit data lets one verified startup checker
+        validate any model’s lowering automatically, with no per-model proofs.
       </li>
       <li>
-        <strong>Hardware optimizations</strong> (choosing GPU kernels, scratch buffers, and stream waits) map that math onto
-        real devices. Coral checks them in an execution plan, verifying that every launch binds the right operands, respects
-        buffer lifetimes and hardware limits, and matches the optimized graph.
-      </li>
-      <li>
-        <strong>Live serving</strong> depends on state that only exists as requests arrive (e.g., batching, key-value (KV) page
-        reuse and eviction, speculative rollbacks). Coral’s serving runtime is proved at compile time to keep each request’s
-        memory and outputs isolated across every dynamic interleaving.
+        <strong>Runtime control plane:</strong> Everything that depends on live request traffic (continuous batching,
+        paged and prefix key-value (KV) caches, CPU offloading, speculative rollbacks, and scheduling) runs on a verified
+        runtime proved at compile time to preserve memory safety and cross-request isolation.
       </li>
     </ul>
+    <p>
+      These two halves compose cleanly: the runtime control plane proves the end-to-end client specification (Section 2)
+      assuming only the verified per-plan properties established by computation graph refinement.
+    </p>
 
     <div class="panel">
       <div class="panel-hdr">
         <span class="panel-title">End-to-End Verification Pipeline</span>
       </div>
-      <div class="pipe" role="img" aria-label="Four-stage Coral verification pipeline from reference graph to optimized graph, execution plan, and serving runtime">
-        <div class="pipe-step s1"><b>Reference graph</b><span>Single-request model</span></div>
-        <div class="pipe-arr">Algebra</div>
-        <div class="pipe-step s2"><b>Optimized graph</b><span>Parallelism &amp; fusion</span></div>
-        <div class="pipe-arr">Lowering</div>
-        <div class="pipe-step s3"><b>Execution plan</b><span>Kernels &amp; launches</span></div>
-        <div class="pipe-arr">Execution</div>
-        <div class="pipe-step s4"><b>Serving runtime</b><span>Batches &amp; caches</span></div>
+      <div class="pipe-grouped" role="img" aria-label="Coral verification pipeline grouped into Computation Graph Refinement (Reference graph to Optimized graph to Execution plan) and Runtime Control Plane (Serving runtime)">
+        <div class="pipe-group pg-ref">
+          <div class="pipe-group-lbl">Computation Graph Refinement</div>
+          <div class="pipe-group-row">
+            <div class="pipe-step s1"><b>Reference graph</b><span>Single-request model</span></div>
+            <div class="pipe-arr">Algebra</div>
+            <div class="pipe-step s2"><b>Optimized graph</b><span>Parallelism &amp; fusion</span></div>
+            <div class="pipe-arr">Lowering</div>
+            <div class="pipe-step s3"><b>Execution plan</b><span>Kernels &amp; launches</span></div>
+          </div>
+        </div>
+        <div class="pipe-arr pg-bridge"></div>
+        <div class="pipe-group pg-ctrl">
+          <div class="pipe-group-lbl">Runtime Control Plane</div>
+          <div class="pipe-group-row one">
+            <div class="pipe-step s4"><b>Serving runtime</b><span>Batches &amp; caches</span></div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -544,10 +564,12 @@ tags: [research, inference, reliability]
   <section id="verification">
     <h2>3. How Coral Verifies Serving End to End</h2>
     <p>
-      Coral proves end-to-end serving correctness as a chain of refinement layers, starting from the single-request reference
-      model and stepping down to live multi-request GPU execution. Static optimization and launch checks run once at server
-      startup inside a verified validator, while runtime memory management and scheduling boundaries are enforced by the
-      verified serving runtime.
+      Coral’s end-to-end proof is split into two halves that mirror the architecture above:
+      <strong>computation graph refinement</strong> (Section 3.1), which runs once at server startup to prove that each
+      lowered execution plan and its GPU launches match the reference model, and the
+      <strong>runtime control plane</strong> (Section 3.2), which is proved once at compile time to satisfy the
+      client-visible specification (Section 2) across live concurrent requests assuming only those verified per-plan
+      properties.
     </p>
 
     <div class="panel">
@@ -559,9 +581,9 @@ tags: [research, inference, reliability]
           <span style="color:var(--c-muted);">&#9633; Untrusted</span>
         </span>
       </div>
-      <div class="arch" role="img" aria-label="Coral verification architecture split into server startup checked once by a verified startup validator covering stages 3.1 to 3.3, and live serving enforced by the verified serving runtime covering stages 3.4 and 3.5">
+      <div class="arch" role="img" aria-label="Coral verification architecture split into 3.1 Computation Graph Refinement checked once at server startup by a verified startup validator, and 3.2 Runtime Control Plane enforced by the verified serving runtime during live serving">
         <div class="arch-zone">
-          <div class="arch-zhdr"><b>SERVER STARTUP</b><span>Checked once</span></div>
+          <div class="arch-zhdr"><b>3.1 COMPUTATION GRAPH REFINEMENT</b><span>Checked at startup</span></div>
           <div class="arch-inputs cols3">
             <div class="arch-chip trusted"><b>Ref Graph</b><span>+ weights</span></div>
             <div class="arch-chip untrusted"><b>Execution plan</b></div>
@@ -571,21 +593,21 @@ tags: [research, inference, reliability]
           <div class="arch-box">
             <div class="arch-box-title">&#x2713; Verified Startup Validator</div>
             <div class="arch-stages">
-              <div class="arch-stage">3.1 Ref &rarr; Opt Graph</div>
-              <div class="arch-stage">3.2 Opt Graph &rarr; Plan</div>
+              <div class="arch-stage">3.1.1 Ref &rarr; Opt Graph</div>
+              <div class="arch-stage">3.1.2 Opt Graph &rarr; Plan</div>
             </div>
             <div class="arch-stages one">
-              <div class="arch-stage">3.3 Plan &rarr; GPU Launches</div>
+              <div class="arch-stage">3.1.3 Plan &rarr; GPU Launches</div>
             </div>
           </div>
           <div class="arch-down err">&darr;</div>
           <div class="arch-pill err">&#x2715; Reject before serving</div>
         </div>
 
-        <div class="arch-bridge">Verified<br />launches</div>
+        <div class="arch-bridge">Verified<br />execution<br />plans</div>
 
         <div class="arch-zone">
-          <div class="arch-zhdr"><b>LIVE SERVING</b><span>Low-overhead runtime</span></div>
+          <div class="arch-zhdr"><b>3.2 RUNTIME CONTROL PLANE</b><span>Proved at compile time</span></div>
           <div class="arch-inputs cols2">
             <div class="arch-chip untrusted"><b>Scheduler</b><span>Batches, eviction, rollback</span></div>
             <div class="arch-chip"><b>Client prompts</b><span>Concurrent traffic</span></div>
@@ -594,10 +616,10 @@ tags: [research, inference, reliability]
           <div class="arch-box">
             <div class="arch-box-title">&#x2713; Verified Serving Runtime</div>
             <div class="arch-stages one">
-              <div class="arch-stage">3.4 Memory Safety &amp; Semantic Refinement</div>
+              <div class="arch-stage">3.2.1 Memory Safety &amp; Semantic Refinement</div>
             </div>
             <div class="arch-stages one">
-              <div class="arch-stage">3.5 Verified Policy Boundary</div>
+              <div class="arch-stage">3.2.2 Verified Policy Boundary</div>
             </div>
           </div>
           <div class="arch-down ok">&darr;</div>
@@ -610,7 +632,15 @@ tags: [research, inference, reliability]
       </p>
     </div>
 
-    <h3 id="algebraic-rewrites">3.1 Algebraic Rewrites</h3>
+    <h3 id="graph-refinement">3.1 Computation Graph Refinement</h3>
+    <p>
+      Before serving a single request, Coral’s verified startup validator proves a reusable per-plan guarantee: whenever an
+      execution plan is launched on buffers satisfying its entry conditions, its GPU launches stay within bounds, avoid
+      conflicting accesses, and compute the outputs of the model’s single-request reference graph. It establishes this in
+      three steps: algebraic rewrites, execution-plan lowering, and faithful GPU launches.
+    </p>
+
+    <h4 id="algebraic-rewrites" class="sub-h4">3.1.1 Algebraic Rewrites</h4>
     <p>
       The first refinement step connects the single-request <strong>reference graph</strong> to an <strong>optimized
       graph</strong> that introduces mathematical transformations such as tensor parallelism, expert sharding, and operator
@@ -674,7 +704,7 @@ tags: [research, inference, reliability]
       </div>
     </details>
 
-    <h3 id="plan-lowering">3.2 Execution Plan Lowering</h3>
+    <h4 id="plan-lowering" class="sub-h4">3.1.2 Execution Plan Lowering</h4>
     <p>
       The second refinement step lowers the optimized graph into an <strong>execution plan</strong> that assigns
       GPU kernels, scratch buffers, and stream synchronization. Even when the math is right, a lowering bug can
@@ -726,9 +756,9 @@ tags: [research, inference, reliability]
         <code>Add</code>, so the startup validator rejects it.</figcaption>
     </figure>
 
-    <h3 id="gpu-launches">3.3 Faithful GPU Launches</h3>
+    <h4 id="gpu-launches" class="sub-h4">3.1.3 Faithful GPU Launches</h4>
     <p>
-      The execution plan from Section 3.2 proves dataflow and buffer lifetimes only against abstract operations. On real
+      The execution plan from Section 3.1.2 proves dataflow and buffer lifetimes only against abstract operations. On real
       hardware, that plan can still break at the GPU boundary: a launch can pass the wrong arguments or grid size into a
       kernel binary, or a captured GPU graph can drop or reorder dependencies during replay. Coral closes both gaps at startup
       by checking every kernel launch against a short Rust contract and inspecting captured GPU graphs before allowing replay.
@@ -1075,7 +1105,18 @@ tags: [research, inference, reliability]
       </div>
     </details>
 
-    <h3 id="runtime-memory">3.4 Runtime Memory Management</h3>
+    <h3 id="control-plane">3.2 Runtime Control Plane</h3>
+    <p>
+      Computation graph refinement (Section 3.1) proves what each lowered execution plan computes when its input buffers
+      and page tables are valid. The runtime control plane closes the end-to-end proof against the client specification
+      (Section 2) assuming only that verified per-plan guarantee: as requests arrive, share prefixes, offload KV pages, or
+      roll back speculative drafts, the verified runtime maintains buffer ownership, checks every GPU page table before
+      launch, serializes overlapped streams, and gates every emitted token on the client specification. It does so in two
+      parts: proving memory safety and semantic refinement across GPU and CPU storage (3.2.1), and enforcing a narrow
+      boundary that rejects invalid batch, eviction, or rollback decisions so scheduling policies need no proofs (3.2.2).
+    </p>
+
+    <h4 id="runtime-memory" class="sub-h4">3.2.1 Runtime Memory Management</h4>
     <p>
       Startup checks fix weights and launches before the first request arrives, but live serving continuously reuses GPU and
       CPU memory across dynamic batches, paged KV caches, prefix sharing, sliding-window eviction, and speculative rollbacks.
@@ -1358,7 +1399,7 @@ tags: [research, inference, reliability]
         </p>
         <p>
           CPU offload and restore use the same mechanism: rather than adding a separate proof for raw GPU-to-CPU memory copies,
-          Coral checks each offload and restore as an execution plan (Section 3.2) on the same submission queue. That keeps
+          Coral checks each offload and restore as an execution plan (Section 3.1.2) on the same submission queue. That keeps
           value tracking uniform across GPU HBM and CPU RAM. On hybrid models such as Gemma 3, full-attention and
           sliding-window caches cover the exact same token positions, so a token offset alone cannot tell their offloaded pages
           apart. Because each CPU slot records which plan wrote it, a full-attention restore can only accept pages written by
@@ -1491,16 +1532,26 @@ tags: [research, inference, reliability]
       </div>
     </details>
 
-    <h3 id="scheduling">3.5 Scheduling Policies</h3>
+    <h4 id="scheduling" class="sub-h4">3.2.2 Scheduling Policies</h4>
     <p>
       Even with verified plans, launches, and memory invariants, a live server still needs a scheduling policy to choose
-      batches, preempt or evict pages, and accept or roll back speculative drafts. Because the specification and refinement
-      layers above cover entire classes of legal executions (rather than one fixed schedule), a verified runtime boundary can
-      check each scheduling decision on the fly with low overhead. That lets teams keep the scheduling policy in plain Rust
-      and evolve batching, prefix-reuse, and speculative heuristics freely without touching any proof, while still guaranteeing
-      base safety for every emitted token. When a deployment also wants scheduling-level guarantees such as bounded starvation
-      or fairness (Section 2), Coral supports writing and proving a verified scheduler directly in Verus.
+      batches, preempt or evict pages, and accept or roll back speculative drafts. Coral supports two paths for implementing
+      scheduling policies:
     </p>
+    <ul>
+      <li>
+        <strong>Unverified policy with a low-overhead online verified checker:</strong> Because the specification and
+        refinement layers above cover entire classes of legal executions (rather than one fixed schedule), Coral’s verified
+        runtime boundary can check each scheduling decision on the fly in <code>O(batch + attached pages)</code> time.
+        Engineers can keep the scheduler in plain Rust and evolve batching, prefix-reuse, and speculative heuristics freely
+        without touching any proof, while still guaranteeing base safety for every emitted token.
+      </li>
+      <li>
+        <strong>Verified policy in Verus:</strong> Writing and proving the scheduling policy directly in Verus eliminates
+        this online checking overhead completely and enables stronger scheduling-level guarantees such as bounded starvation
+        or fairness (Section 2).
+      </li>
+    </ul>
 
     <div class="bug-diff">
       <div class="bug-diff-hdr">
